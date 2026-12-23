@@ -1,0 +1,236 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Logic checks</title>
+<pre id="out"></pre>
+<script type="module">
+import { scaleLine, lineText, plainFractions, ingredientName, startsWithAmount, mentionsAmount } from '../js/amounts.js';
+import { matchSteps, findTimes } from '../js/steps.js';
+import { parseRecipe, parseDuration } from '../js/parse.js';
+import { addLines } from '../js/amounts.js';
+import { AISLES, aisleOf, howMuch, mergeLine, shopName, usuallyHome } from '../js/aisles.js';
+import { sayable } from '../js/aloud.js';
+
+const fails = [];
+let count = 0;
+const is = (what, got, want) => { count++; if (JSON.stringify(got) !== JSON.stringify(want)) fails.push(`${what}\n     got  ${JSON.stringify(got)}\n     want ${JSON.stringify(want)}`); };
+const scale = (line, f, want) => is(`${line}  ×${f}`, lineText(scaleLine(line, f)), want);
+
+// ---- kitchen amounts ----
+scale('a sprinkle of sugar', 2, 'a sprinkle of sugar');
+scale('2 tbsp sprinkles', 2, '1/4 cup sprinkles');
+scale('1.5 cups flour', 1, '1 1/2 cups flour');
+scale('1½ cups flour', 1, '1 1/2 cups flour');
+scale('1½ cups flour', 2, '3 cups flour');
+scale('1-1/2 cups flour', 2, '3 cups flour');
+scale('1 and 1/2 cups flour', 2, '3 cups flour');
+scale('3/4 cup sugar', 2, '1 1/2 cups sugar');
+scale('1 cup milk', 0.5, '1/2 cup milk');
+scale('2 cups milk', 0.5, '1 cup milk');
+scale('1/2 cup butter, softened', 3, '1 1/2 cups butter, softened');
+scale('1/3 cup oil', 2, '2/3 cup oil');
+scale('2/3 cup oil', 2, '1 1/3 cups oil');
+scale('1/4 cup honey', 0.5, '2 tbsp honey');
+scale('1/3 cup honey', 0.5, '2 tbsp + 2 tsp honey');
+scale('3/4 cup cocoa', 0.5, '1/4 cup + 2 tbsp cocoa');
+scale('1 tbsp vinegar', 0.5, '1 1/2 tsp vinegar');
+scale('1 tablespoon vinegar', 0.5, '1 1/2 teaspoons vinegar');
+scale('1 tsp vanilla', 3, '1 tbsp vanilla');
+scale('2 tsp baking powder', 2, '1 tbsp + 1 tsp baking powder');
+scale('2 Tbsp soy sauce', 2, '1/4 cup soy sauce');
+scale('2 tbsp olive oil', 3, '6 tbsp olive oil');
+scale('1/4 tsp nutmeg', 0.5, '1/8 tsp nutmeg');
+scale('1/8 tsp cayenne', 0.5, 'a pinch of cayenne');
+scale('3/4 tsp salt', 0.5, '1/4 tsp + 1/8 tsp salt');
+scale('1 T sugar', 2, '2 T sugar');
+scale('1 t salt', 2, '2 t salt');
+scale('2 c. flour', 2, '4 c. flour');
+scale('1 cup rice', 1.25, '1 1/4 cups rice');
+scale('2 quarts water', 0.5, '1 quart water');
+scale('1 quart stock', 0.5, '2 cups stock');
+// ---- left alone ----
+scale('a pinch of salt', 3, 'a pinch of salt');
+scale('A pinch of nutmeg', 0.5, 'A pinch of nutmeg');
+scale('2 pinches saffron', 2, '2 pinches saffron');
+scale('Salt and pepper, to taste', 2, 'Salt and pepper, to taste');
+scale('salt to taste', 3, 'salt to taste');
+scale('1 tsp salt, or to taste', 2, '2 tsp salt, or to taste');
+scale('A handful of parsley', 2, 'A handful of parsley');
+scale('a splash of milk', 2, 'a splash of milk');
+scale('Vanilla ice cream, for serving', 2, 'Vanilla ice cream, for serving');
+is('pinch is marked not scaled', scaleLine('a pinch of salt', 2).scaled, false);
+is('cups are marked scaled', scaleLine('1 cup flour', 2).scaled, true);
+// ---- counting things ----
+scale('1 egg', 2, '2 eggs');
+scale('2 large eggs', 0.5, '1 large egg');
+scale('1 large egg, beaten', 3, '3 large eggs, beaten');
+scale('3 eggs', 0.5, '1 1/2 eggs');
+is('part of an egg gets a hint', !!scaleLine('3 eggs', 0.5).hint, true);
+scale('1 egg yolk', 2, '2 egg yolks');
+scale('an egg', 2, '2 eggs');
+scale('One onion, diced', 2, '2 onions, diced');
+scale('half an onion', 2, '1 onion');
+scale('1 cup half and half', 2, '2 cups half and half');
+scale('2 cloves garlic, minced', 0.5, '1 clove garlic, minced');
+scale('1 clove garlic', 3, '3 cloves garlic');
+scale('2-3 carrots', 2, '4 to 6 carrots');
+scale('2 to 3 tbsp water', 2, '1/4 cup to 6 tbsp water');
+scale('1 to 2 cups stock', 2, '2 to 4 cups stock');
+scale('1 bay leaf', 2, '2 bay leaves');
+scale('Juice of 1 lemon', 2, 'Juice of 2 lemons');
+scale('zest of half a lemon', 2, 'zest of 1 lemon');
+scale('a dozen eggs', 0.5, '1/2 dozen eggs');
+scale('1 stick (1/2 cup) butter', 2, '2 sticks (1 cup) butter');
+scale('a cup of milk', 2, '2 cups of milk');
+// ---- sizes are not amounts ----
+scale('1 (14 oz) can tomatoes', 2, '2 (14 oz) cans tomatoes');
+scale('1 14-ounce can tomatoes', 2, '2 14-ounce cans tomatoes');
+scale('2 14.5 oz cans tomatoes', 2, '4 14.5 oz cans tomatoes');
+scale('1 - 14 oz can beans', 2, '2 14 oz cans beans');
+scale('1 can (15 oz) black beans', 3, '3 cans (15 oz) black beans');
+scale('2 x 400g tins tomatoes', 2, '4 x 400g tins tomatoes');
+scale('1 9-inch pie crust', 2, '2 9-inch pie crusts');
+scale('9-inch pie crust', 2, '2 × 9-inch pie crust');
+scale('1-inch piece ginger', 2, '2-inch piece ginger');
+scale('2 lbs beef, cut in 1-inch cubes', 2, '4 lbs beef, cut in 1-inch cubes');
+scale('4 chicken breasts (6 oz each)', 0.5, '2 chicken breasts (6 oz each)');
+// ---- second amounts on the same line ----
+scale('1 cup (240 ml) milk', 2, '2 cups (480 ml) milk');
+scale('1 cup plus 2 tablespoons flour', 2, '2 1/4 cups flour');
+scale('1 cup butter or 3/4 cup oil', 2, '2 cups butter or 1 1/2 cups oil');
+scale('1 onion, chopped (about 1 cup)', 2, '2 onions, chopped (about 2 cups)');
+// ---- weights ----
+scale('1 lb ground beef', 0.5, '1/2 lb ground beef');
+scale('1 1/2 pounds potatoes', 2, '3 pounds potatoes');
+scale('1/4 lb bacon', 0.5, '2 oz bacon');
+scale('8 oz cream cheese', 2, '16 oz cream cheese');
+scale('250 g flour', 2, '500 g flour');
+scale('250g flour', 0.5, '125 g flour');
+scale('750 g potatoes', 2, '1.5 kg potatoes');
+scale('1 1/2-pound pork loin', 2, '3-pound pork loin');
+// ---- amount written last ----
+scale('Flour - 2 cups', 2, 'Flour - 4 cups');
+scale('Eggs: 3', 2, 'Eggs: 6');
+scale('For the sauce:', 2, 'For the sauce:');
+scale('about 2 cups flour', 2, 'about 4 cups flour');
+scale('1 heaping cup flour', 2, '2 heaping cups flour');
+// Nothing ever comes out as a decimal cup, spoon or egg.
+for (const f of [0.25, 1 / 3, 0.5, 2 / 3, 0.75, 1.25, 1.5, 5 / 3, 2, 2.5, 3, 4, 7 / 4, 10 / 6]) {
+  for (const l of ['1 cup x', '3/4 cup x', '2 tbsp x', '1 tsp x', '1/3 cup x', '2 eggs', '1 1/2 cups x', '1/2 tsp x', '1 lb x', '5 oz x', '2/3 cup x', '4 1/2 cups x']) {
+    const t = lineText(scaleLine(l, f));
+    count++;
+    if (/\d\.\d|NaN|undefined|Infinity|^0 /.test(t)) fails.push(`${l} ×${f} came out as ${t}`);
+  }
+}
+// Every volume lands within 8% of the true amount, or within half of a 1/8 teaspoon, the smallest spoon there is.
+const TSP = { tsp: 1, tbsp: 3, cup: 48, cups: 48 };
+const total = (t) => t.replace(/^about /, '').replace(/ x$/, '').split(' + ').reduce((sum, p) => { const m = p.match(/^(?:(\d+) )?(?:(\d+)\/(\d+) )?(\w+)$/); return sum + ((+(m[1] || 0)) + (m[2] ? m[2] / m[3] : 0)) * TSP[m[4]]; }, 0);
+let worst = 0;
+for (const [u, v] of [['tsp', 1], ['tbsp', 3], ['cup', 48]]) for (const q of ['1/4', '1/2', '3/4', '1', '1 1/2', '2', '3']) for (let s = 1; s <= 12; s++) for (const base of [2, 4, 6, 8]) {
+  const f = s / base; const [a, b] = q.split(' ').length === 2 ? q.split(' ') : [0, q];
+  const n = +a + (b.includes('/') ? b.split('/')[0] / b.split('/')[1] : +b);
+  const t = lineText(scaleLine(`${q} ${u} x`, f));
+  if (/pinch/.test(t)) continue;
+  const err = Math.abs(total(t) - n * v * f) / (n * v * f); count++;
+  const tiny = err * n * v * f <= 1 / 16 + 1e-9;
+  if (err > worst && !tiny) worst = err;
+  if (err > 0.08 && !tiny) fails.push(`${q} ${u} ×${f} = ${t}, off by ${(err * 100).toFixed(1)}%`);
+}
+
+// ---- names, steps and times ----
+is('name', ingredientName('2 cups brown sugar, packed'), 'brown sugar');
+is('name paren', ingredientName('1 (14 oz) can tomatoes'), 'tomatoes');
+is('starts', ['2 cups flour', 'a pinch of salt', 'an egg', '30 minutes later', 'Mix well', '½ tsp salt'].map(startsWithAmount), [true, true, true, false, false, true]);
+is('amount in step', [mentionsAmount('Add 1/2 cup of the milk'), mentionsAmount('Bake at 350 for 20 minutes')], [true, false]);
+const ing = ['2 cups all-purpose flour', '1 cup brown sugar', '1/2 cup white sugar', '1 tsp baking soda', '1/2 tsp salt', '1 cup unsalted butter, softened', '2 large eggs', '2 tsp vanilla extract', '2 cups chocolate chips'];
+const st = ['Preheat the oven to 375°F.', 'Whisk the flour, baking soda and salt.', 'Beat the butter with the brown sugar and white sugar.', 'Add the eggs one at a time, then the vanilla.', 'Fold in the chocolate chips.'];
+is('step ingredients', matchSteps(st, ing), [[], [0, 3, 4], [1, 2, 5], [6, 7], [8]]);
+is('dry ingredients', matchSteps(['Mix the dry ingredients.', 'Add the remaining ingredients.'], ing)[0], [0, 1, 2, 3, 4]);
+is('own choice wins', matchSteps(st, ing, { [st[0]]: ['2 large eggs'] })[0], [6]);
+is('garlic cloves', matchSteps(['Cook the garlic and onion.', 'Brown the chicken.'], ['3 garlic cloves', '1 onion', '2 lbs chicken thighs', '1 cup chicken broth']), [[0, 1], [2]]);
+const tm = (s) => findTimes(s).map((t) => [t.name, t.seconds, t.max]);
+is('t1', tm('Bake for 25 to 30 minutes, until golden.'), [['Bake', 1500, 1800]]);
+is('t2', tm('Simmer 1 hour 15 minutes, stirring every 10 minutes.'), [['Simmer', 4500, 4500]]);
+is('t3', tm('Let the dough rise for 1 1/2 hours. Bake 35 min.'), [['Rise', 5400, 5400], ['Bake', 2100, 2100]]);
+is('t4', tm('Boil for half an hour, then rest ten minutes'), [['Boil', 1800, 1800], ['Rest', 600, 600]]);
+is('t5', tm('Roast 20 minutes per pound at 325 degrees'), []);
+is('durations', ['1 hr 10 min', '90 minutes', '1 1/2 hours', '45', '30-35 minutes'].map(parseDuration), [70, 90, 90, 45, 30]);
+
+// ---- pasted recipes ----
+const only = (r, t) => r.rows.filter((x) => x.type === t).map((x) => x.text);
+let r = parseRecipe(`Weeknight Skillet Chicken\n\nServes 4 | Prep: 10 min | Cook time: 25 minutes\n\nIngredients:\n• 4 chicken thighs\n• 1½ tbsp olive oil\n• Salt and pepper, to taste\n\nDirections\n1. Season the chicken.\n2. Heat the oil and brown the chicken for 6 minutes.\n3) Cover and cook 15 minutes more.\n\nNotes:\nUse less salt.`);
+is('a name', r.name, 'Weeknight Skillet Chicken');
+is('a meta', [r.servings, r.prepMin, r.cookMin], [4, 10, 25]);
+is('a ing', only(r, 'ingredient'), ['4 chicken thighs', '1 1/2 tbsp olive oil', 'Salt and pepper, to taste']);
+is('a steps', only(r, 'step'), ['Season the chicken.', 'Heat the oil and brown the chicken for 6 minutes.', 'Cover and cook 15 minutes more.']);
+is('a notes', only(r, 'note'), ['Use less salt.']);
+
+r = parseRecipe(`Aunt's biscuits\n2 cups flour\n1 tbsp baking powder\npinch of salt\n6 tbsp cold butter\n3/4 cup milk\nMix the dry things together.\nCut in the butter, then stir in the milk.\nBake at 425 for 12 minutes.`);
+is('b name', r.name, "Aunt's biscuits");
+is('b ing', only(r, 'ingredient'), ['2 cups flour', '1 tbsp baking powder', 'pinch of salt', '6 tbsp cold butter', '3/4 cup milk']);
+is('b steps', only(r, 'step'), ['Mix the dry things together.', 'Cut in the butter, then stir in the milk.', 'Bake at 425 for 12 minutes.']);
+
+r = parseRecipe('2 cups flour, 1 tsp salt, 3 eggs and 1 cup milk. Mix it all together. Fry spoonfuls in butter until golden.');
+is('c ing', only(r, 'ingredient'), ['2 cups flour', '1 tsp salt', '3 eggs', '1 cup milk']);
+is('c steps', only(r, 'step'), ['Mix it all together.', 'Fry spoonfuls in butter until golden.']);
+
+r = parseRecipe(`Lemon Loaf\nJump to Recipe\nPrint\n4.8 from 212 votes\nPrep Time\n15 minutes\nCook Time\n1 hour\nServings\n8 slices\nIngredients\n1x 2x 3x\nFor the loaf:\n▢ 1 1/2 cups flour\n▢ 2 eggs\nFor the glaze:\n▢ 1 cup powdered sugar\n▢ 2 tablespoons lemon juice\nInstructions\nStep 1\nPreheat the oven to 350°F.\nStep 2\nWhisk everything and bake for 55 to 60 minutes.\nNutrition\nCalories: 230kcal\nSugar: 12g`);
+is('d meta', [r.name, r.prepMin, r.cookMin, r.servings, r.yieldUnit], ['Lemon Loaf', 15, 60, 8, 'slices']);
+is('d ing', only(r, 'ingredient'), ['For the loaf:', '1 1/2 cups flour', '2 eggs', 'For the glaze:', '1 cup powdered sugar', '2 tablespoons lemon juice']);
+is('d steps', only(r, 'step'), ['Preheat the oven to 350°F.', 'Whisk everything and bake for 55 to 60 minutes.']);
+
+r = parseRecipe(`Soup\nIngredients: 1 onion, 2 carrots, 4 cups stock\nMethod: Chop the onion and carrots. Cook them slowly in butter until they are soft and sweet, about 10 minutes. Add the stock and simmer for 20 minutes. Blend until smooth. Serve hot.`);
+is('e ing', only(r, 'ingredient'), ['1 onion', '2 carrots', '4 cups stock']);
+is('e steps', only(r, 'step'), ['Chop the onion and carrots.', 'Cook them slowly in butter until they are soft and sweet, about 10 minutes.', 'Add the stock and simmer for 20 minutes.', 'Blend until smooth. Serve hot.']);
+
+r = parseRecipe(`Rolls\nIngredients\n1 packet (2 1/4 tsp)\nyeast\n1 cup warm water\n3 cups flour,\nplus more for kneading\nInstructions\nMix the yeast and water and let it\nstand until foamy.\nKnead for 8 minutes.`);
+is('f wrap', only(r, 'step'), ['Mix the yeast and water and let it stand until foamy.', 'Knead for 8 minutes.']);
+is('f ing', only(r, 'ingredient').slice(-1), ['3 cups flour, plus more for kneading']);
+is('empty', parseRecipe('').rows, []);
+is('plain', plainFractions('add ½ cup and 1¼ tsp'), 'add 1/2 cup and 1 1/4 tsp');
+
+// ---- shopping list ----
+const add = (a, b, want) => is(`${a} + ${b}`, addLines(a, b), want);
+add('1 cup milk', '1/2 cup milk', '1 1/2 cups milk');
+add('1 cup flour', '2 tbsp flour', '1 cup + 2 tbsp flour');
+add('2 tbsp butter', '1/4 cup butter', '6 tbsp butter');
+add('1 egg', '2 eggs', '3 eggs');
+add('2 large eggs', '1 large egg', '3 large eggs');
+add('1 onion', '1 onion, diced', '2 onions');
+add('1 lb ground beef', '8 oz ground beef', '1 1/2 lb ground beef');
+add('200 g flour', '1 kg flour', '1.2 kg flour');
+add('1 (14 oz) can tomatoes', '2 (14 oz) cans tomatoes', '3 (14 oz) cans tomatoes');
+add('1 (14 oz) can tomatoes', '1 (28 oz) can tomatoes', null);
+add('2 cloves garlic', '3 cloves garlic', '5 cloves garlic');
+add('1 cup butter', '1 stick butter', null);
+add('a pinch of salt', '1 tsp salt', null);
+add('2 to 3 carrots', '1 carrot', null);
+add('1 cup plus 2 tbsp sugar', '1 cup sugar', null);
+is('names', ['1/2 cup butter, softened', '3 tbsp melted butter, plus more for the pan', '6 apples, peeled and sliced', '2 large eggs', '1 (14 oz) can crushed tomatoes', 'salt to taste', '1 cup brown sugar, packed', '1 lb ground beef'].map(shopName),
+  ['butter', 'butter', 'apples', 'eggs', 'tomatoes', 'salt', 'brown sugar', 'ground beef']);
+const items = [];
+for (const [l, r] of [['2 cups flour', 'A'], ['1/2 cup butter, softened', 'A'], ['2 large eggs', 'A'], ['1 cup flour', 'B'], ['3 tbsp melted butter', 'B'], ['1 egg', 'B'], ['1 red pepper', 'B'], ['1 tsp black pepper', 'B'], ['1 stick butter', 'C'], ['sprinkles, to taste', 'C'], ['a pinch of nutmeg', 'C']]) mergeLine(items, l, r);
+is('merged', items.map((i) => `${i.name}: ${howMuch(i)} (${i.recipes})`), ['flour: 3 cups (A,B)', 'butter: 1/2 cup + 3 tbsp + 1 stick (A,B,C)', 'eggs: 3 (A,B)', 'red pepper: 1 (B)', 'black pepper: 1 tsp (B)', 'sprinkles:  (C)', 'nutmeg: a pinch (C)']);
+is('at home', ['2 cups warm water', '1 tsp salt', 'salt and pepper, to taste', '1 tsp black pepper', '1 red pepper', '1 cup watermelon', '1 cup salted butter', 'ice'].map(usuallyHome), [true, true, true, true, false, false, false, true]);
+const at = (aisle, ...names) => names.forEach((n) => is(`aisle of ${n}`, AISLES[aisleOf(n)], aisle));
+at('Fruit and vegetables', 'apples', 'onions', 'garlic', 'red bell pepper', 'eggplant', 'butternut squash', 'fresh basil', 'potatoes', 'strawberries', 'corn', 'green beans', 'fresh ginger', 'jalapeño', 'tomatoes');
+at('Bread', 'bread', 'hamburger buns', 'tortillas');
+at('Meat and fish', 'chicken thighs', 'ground beef', 'bacon', 'salmon fillets', 'ham', 'pork roast');
+at('Dairy and eggs', 'milk', 'buttermilk', 'eggs', 'sour cream', 'cream cheese', 'butter', 'parmesan cheese');
+at('Baking and spices', 'flour', 'bread flour', 'brown sugar', 'garlic powder', 'baking soda', 'chocolate chips', 'sprinkles', 'cinnamon', 'black pepper', 'cream of tartar', 'vanilla', 'ground ginger', 'red pepper flakes', 'dried basil', 'condensed milk', 'pumpkin spice');
+at('Pantry', 'chicken broth', 'peanut butter', 'coconut milk', 'olive oil', 'rice', 'pasta', 'soy sauce', 'tomato paste', 'black beans', 'honey', 'breadcrumbs', 'cream of mushroom soup', 'graham crackers', 'pecans');
+at('Frozen', 'frozen peas', 'vanilla ice cream');
+at('Everything else', 'paper towels', 'candles');
+
+// ---- read aloud ----
+const say = (a, b) => is(`say ${a}`, sayable(a), b);
+say('Bake at 350°F for 10-12 min.', 'Bake at 350 degrees for 10 to 12 minutes');
+say('1 1/2 tsp salt', '1 and a half teaspoons salt');
+say('1/2 cup butter', 'a half cup butter');
+say('2 tbsp sugar', '2 tablespoons sugar');
+say('1 tbsp oil', '1 tablespoon oil');
+say('Heat to 180 °C', 'Heat to 180 degrees Celsius');
+is('sprinkles', matchSteps(['Roll into balls, add sprinkles, and bake for 10 to 12 minutes.'], ['2 cups flour', 'sprinkles, to taste']), [[1]]);
+
+window.result = { count, fails, worst };
+document.getElementById('out').textContent = `${count} checks, ${fails.length} wrong. Worst volume rounding ${(worst * 100).toFixed(1)}%\n\n${fails.join('\n')}`;
+</script>

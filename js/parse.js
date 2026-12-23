@@ -1,0 +1,265 @@
+// Turn pasted text into a recipe: name, servings, times, ingredients, steps and notes.
+// It guesses, so everything goes through the check screen before it is saved.
+import { plainFractions, startsWithAmount, toNumber } from './amounts.js';
+
+const VERB = new Set(('preheat heat mix stir combine add whisk beat cream fold pour place put bake cook roast boil simmer fry saute sauté melt chop dice slice cut peel grate blend knead roll spread sprinkle season serve let allow remove drain cover chill refrigerate freeze grease line in on once when while meanwhile after before using turn reduce bring transfer set top garnish layer brush toss marinate cool take make shape form divide drop scoop flip repeat return stuff brown sear grill broil toast steam soak rinse wash prepare enjoy store use spoon arrange press pat strain sift dissolve warm rub then next finally first start begin gently slowly carefully lightly to dump microwave crack separate stretch punch fill crumble mash process pulse puree purée deglaze baste carve tent rest keep continue butter flour do don\'t if with wrap thread skewer check test invert unmold ladle dust drizzle glaze frost decorate assemble work pop throw get leave cover stick lay').split(' '));
+const NOT_VERB = /^(?:cream (?:cheese|of)|butter,|butter$|flour,|flour$|brown (?:sugar|rice|gravy)|top (?:round|sirloin)|toast(?:,|$)|whipping|dry |salt)/i;
+
+const H_ING = /^(?:the\s+)?(?:recipe\s+)?(?:ingredients?(?:\s+list)?|what you(?:['’]ll)? need|you(?:['’]ll| will)? need|shopping list)\b\s*(?:\(.*?\))?\s*(for (?:the )?[^:]{2,40})?\s*[:\-–]?\s*(.*)$/i;
+const H_STEP = /^(?:the\s+)?(?:recipe\s+)?(?:directions?|instructions?|method|steps|preparation|procedure|how to (?:make|cook)(?: it| this)?|what to do|(?:cooking|baking) (?:directions|instructions|method)|let['’]s cook)\b\s*[:\-–]?\s*(.*)$/i;
+const H_NOTE = /^(?:(?:recipe|cook['’]?s|chef['’]?s|baker['’]?s)\s+)?(?:notes?|tips?(?: (?:and|&) tricks)?|variations?|storage|to store|make[- ]ahead|substitutions?|p\.?s\.?)\b\s*[:\-–.]?\s*(.*)$/i;
+const H_SKIP = /^(?:nutrition(?:al)?(?: facts| information| info)?|equipment|you may also (?:like|enjoy)|comments?(?: \(\d+\))?|more recipes.*|related(?: recipes| posts)?|did you make this.*|leave a (?:comment|reply).*|share this.*)\s*:?\s*$/i;
+const NOISE = /^(?:print(?: recipe)?|pin(?: it| recipe)?|save(?: recipe)?|share|rate(?: this recipe)?|jump to (?:recipe|video)|advertisement|ad|reviews?|[★☆⭐\s]+|\d(?:\.\d+)? (?:from|stars?).*|\d+ (?:votes?|ratings?|reviews?|comments?|servings?\s*x)|(?:author|course|cuisine|category|keywords?|diet|method|calories|rating|published|updated|last updated)\s*:.*|calories\b.{0,20}|us customary(?:\s*[-–|/]?\s*metric)?|metric|[123]\s?x|(?:[123]x\s*)+|(?:prevent your screen|cook mode).*|video|email|facebook|instagram|pinterest|twitter|https?:\S+|www\.\S+|copyright.*|©.*|scale|units?|deselect all|add to (?:cart|shopping list).*)$/i;
+const FROM = /^(?:from|by|recipe (?:from|by)|courtesy of|source|adapted from)\b\s*:?\s*\S/i;
+const BULLET = /^[\s]*(?:[•●▪◦‣∙·○■□☐☑✓✔▢➤►–—*-]+|\[[ x]?\])\s*(?=\S)/;
+const NUMBERED = /^\s*(?:step\s*)?(\d{1,2})\s*(?:[.):]|[-–]\s)\s*(?!\d*\s*(?:\/|cups?\b|tbsp|tsp|oz\b|lbs?\b))(?=\D)/i;
+const STEP_ALONE = /^\s*step\s*\d+\s*[:.]?\s*$/i;
+
+/** "1 hr 10 min", "90 minutes", "1 1/2 hours" in minutes. */
+export function parseDuration(text) {
+  const s = plainFractions(text.toLowerCase()).replace(/\ban hour\b/g, '1 hour').replace(/\bhalf an hour\b/g, '30 min');
+  const NUM = '(\\d+\\s+\\d+\\/\\d+|\\d+\\/\\d+|\\d*\\.\\d+|\\d+)';
+  const hr = s.match(new RegExp(`${NUM}\\s*(?:-|to)?\\s*(?:\\d+\\s*)?(?:hours?|hrs?|h)\\b`));
+  const mn = s.match(new RegExp(`${NUM}\\s*(?:(?:-|–|to)\\s*\\d+\\s*)?(?:minutes?|mins?|m)\\b`));
+  const t = (hr ? toNumber(hr[1]) * 60 : 0) + (mn ? toNumber(mn[1]) : 0);
+  if (t) return Math.round(t);
+  const bare = s.match(/^\s*(\d{1,3})\s*$/);
+  return bare ? +bare[1] : null;
+}
+
+const DUR = '((?:about\\s+|~\\s*)?(?:\\d[\\d\\s\\/.]*(?:\\s*(?:-|–|to)\\s*\\d+)?\\s*(?:hours?|hrs?|h|minutes?|mins?|m)\\b\\.?(?:\\s*(?:and|,)?\\s*\\d+\\s*(?:minutes?|mins?|m)\\b\\.?)?|an hour|half an hour))';
+const META = [
+  ['prep', new RegExp(`\\b(?:prep(?:aration)?|active|hands[- ]on)(?:\\s*time)?\\s*[:\\-–]?\\s*${DUR}`, 'i')],
+  ['cook', new RegExp(`\\b(?:cook(?:ing)?|bak(?:e|ing)|roasting|oven)(?:\\s*time)?\\s*[:\\-–]?\\s*${DUR}`, 'i')],
+  ['total', new RegExp(`\\b(?:total|ready in|chill|rest(?:ing)?|additional|cooling)(?:\\s*time)?\\s*[:\\-–]?\\s*${DUR}`, 'i')],
+  ['serves', /\b(?:serves|servings?|serving size|portions?|feeds|yields?|makes)\s*[:\-–]?\s*(?:about\s+|approximately\s+|~\s*)?(\d+(?:\s*(?:dozen|doz))?)(?:\s*(?:-|–|to)\s*\d+)?\s*((?!serves|prep|cook|total|ready)[a-z][a-z -]{0,24})?/i],
+  ['serves', /^\s*(\d+)(?:\s*(?:-|–|to)\s*\d+)?\s+(servings?|portions?|people)\b/i],
+];
+const LABEL_ONLY = /^(prep(?:aration)?|cook(?:ing)?|bak(?:e|ing)|total|servings?|serves|yields?)(?:\s*time)?\s*:?\s*$/i;
+
+function takeMeta(line, meta) {
+  let left = line;
+  let hit = false;
+  for (const [key, re] of META) {
+    const m = left.match(re);
+    if (!m) continue;
+    hit = true;
+    if (key === 'serves') {
+      if (meta.servings == null) {
+        const dozen = /do?z/i.test(m[1]);
+        meta.servings = parseInt(m[1], 10) * (dozen ? 12 : 1);
+        const unit = (m[2] || '').trim().replace(/\s+(?:serves|prep|cook|total).*$/i, '').toLowerCase();
+        if (unit && !/^(?:servings?|people|portions?|persons?)$/.test(unit)) meta.yieldUnit = unit;
+      }
+    } else if (meta[key] == null) {
+      meta[key] = parseDuration(m[1]);
+    }
+    left = left.replace(m[0], ' ');
+  }
+  if (!hit) return null;
+  return left.replace(/[|•·,;:/()–-]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+const firstWord = (s) => (s.toLowerCase().match(/^[a-zà-ÿ'’]+/) || [''])[0].replace('’', "'");
+const wordCount = (s) => (s.match(/\S+/g) || []).length;
+
+function looksLikeStep(s) {
+  if (NOT_VERB.test(s) && wordCount(s) < 8) return false;
+  if (VERB.has(firstWord(s)) && (wordCount(s) >= 4 || /[.!]$/.test(s))) return true;
+  return s.length > 90 || (/[.!]$/.test(s) && wordCount(s) >= 5);
+}
+
+/** "2 cups flour, 1 tsp salt, 3 eggs" on one line is three ingredients. */
+export function splitAmountList(line) {
+  const bits = line.split(/\s*[,;•|]\s+(?=\S)/);
+  if (bits.length < 2) return [line];
+  const out = [bits[0]];
+  for (const b of bits.slice(1)) {
+    const clean = b.replace(/^and\s+/i, '');
+    if (startsWithAmount(clean)) out.push(clean); else out[out.length - 1] += `, ${b}`;
+  }
+  if (out.length < 2 || !startsWithAmount(out[0])) return [line];
+  // The last one often hides behind "and": "3 eggs and 1 cup milk".
+  const last = out[out.length - 1].match(/^(.*\S)\s+and\s+(\S.*)$/i);
+  if (last && startsWithAmount(last[2])) out.splice(out.length - 1, 1, last[1], last[2]);
+  return out;
+}
+
+const ABBR = /(?:\b(?:tbsp|tsp|tbs|oz|lb|lbs|min|mins|hr|hrs|approx|deg|pkg|pt|qt|vs|etc|no|in|st|mr|mrs|dr|c|t|f)|\b[A-Z])\.$/i;
+export function splitSentences(text) {
+  const out = [];
+  let from = 0;
+  const re = /[.!?]["”’)]?\s+(?=["“(]?[A-Z0-9])/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const piece = text.slice(from, m.index + m[0].trimEnd().length);
+    if (ABBR.test(piece) && !/\b(?:min|mins|hr|hrs|f)\.$/i.test(piece)) continue;
+    out.push(piece.trim());
+    from = m.index + m[0].length;
+  }
+  out.push(text.slice(from).trim());
+  return out.filter(Boolean);
+}
+
+function breakUpLongStep(text) {
+  const parts = splitSentences(text);
+  if (parts.length < 2) return [text];
+  const out = [];
+  for (const p of parts) {
+    const prev = out[out.length - 1];
+    if (prev && (p.length < 16 || prev.length < 16) && prev.length + p.length < 200) out[out.length - 1] = `${prev} ${p}`;
+    else out.push(p);
+  }
+  return out;
+}
+
+export function parseRecipe(input) {
+  const meta = { servings: null, yieldUnit: '', prep: null, cook: null, total: null };
+  let name = '';
+  const rows = [];
+  const put = (type, text, extra) => {
+    text = text.replace(/\s+/g, ' ').trim();
+    if (text) rows.push({ type, text, ...extra });
+  };
+
+  let text = plainFractions(String(input || ''))
+    .replace(/\r\n?/g, '\n').replace(/[\u00a0\u2007\u202f\t]/g, ' ').replace(/[\u200b-\u200d\ufeff\u00ad]/g, '').replace(/\u2028|\u2029/g, '\n');
+
+  // Everything on one or two lines: put breaks where the headings and numbers are.
+  const solid = text.split('\n').filter((l) => l.trim());
+  if (solid.length <= 3 && text.length > 120) {
+    text = text
+      .replace(/\s*\b(ingredients|directions|instructions|method|notes?)\s*:\s*/gi, '\n$1:\n')
+      .replace(/([.;:!)]|\D)\s+(?=(?:step\s*)?([1-9])[.)]\s+[A-Z])/g, '$1\n');
+  }
+
+  let section = null;
+  let seenIng = false;
+  let seenStep = false;
+  let pending = null;
+  let prevBlank = true;
+
+  const addIngredient = (s) => { for (const p of splitAmountList(s)) put('ingredient', p); seenIng = true; };
+  const addStep = (s, numbered) => { put('step', s, { numbered }); seenStep = true; };
+
+  for (const raw of text.split('\n')) {
+    let line = raw.trim();
+    if (!line) { prevBlank = true; continue; }
+    const afterBlank = prevBlank;
+    prevBlank = false;
+    line = line.replace(/^#{1,4}\s+/, '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^__(.+)__$/, '$1');
+    const bulleted = BULLET.test(line) && !/^-\d/.test(line);
+    let body = bulleted ? line.replace(BULLET, '') : line;
+    if (!body.trim()) continue;
+
+    if (pending) {
+      const p = pending;
+      pending = null;
+      if (/^serv|^yield/i.test(p)) { const n = body.match(/^\s*(\d+)\s*([a-z ]{0,24})?$/i); if (n) { takeMeta(`serves ${body}`, meta); continue; } }
+      else if (parseDuration(body) != null && body.length < 30) { takeMeta(`${p} time ${/^\d+$/.test(body) ? `${body} min` : body}`, meta); continue; }
+    }
+    if (LABEL_ONLY.test(body) && body.length < 24) { pending = body.replace(/\s*time.*$/i, '').replace(/:.*$/, ''); continue; }
+    if (NOISE.test(body) || (/[|•·]/.test(body) && body.split(/\s*[|•·]\s*/).filter(Boolean).every((x) => NOISE.test(x)))) { put('skip', body); continue; }
+    if (H_SKIP.test(body)) { section = 'skip'; put('skip', body); continue; }
+
+    let m = body.match(H_STEP);
+    if (m && (!m[1] || /:/.test(body.slice(0, body.length - m[1].length)))) {
+      section = 'step';
+      if (m[1]) addStep(m[1]);
+      continue;
+    }
+    m = body.match(H_ING);
+    if (m && (!m[2] || /[:–-]/.test(body.slice(0, body.length - m[2].length)))) {
+      section = 'ingredient';
+      if (m[1]) put('ingredient', `${m[1][0].toUpperCase()}${m[1].slice(1).trim()}:`);
+      if (m[2]) addIngredient(m[2]);
+      continue;
+    }
+    m = body.match(H_NOTE);
+    if (m && (!m[1] || /[:.–-]\s*$/.test(body.slice(0, body.length - m[1].length)))) {
+      section = 'note';
+      if (m[1]) put('note', m[1]);
+      continue;
+    }
+    if (section === 'skip') { put('skip', body); continue; }
+
+    if (body.length < 140 && !(NUMBERED.test(body) && section === 'step')) {
+      const left = takeMeta(body, meta);
+      if (left !== null) {
+        if (!left || !/[a-z]{3}/i.test(left)) continue;
+        if (wordCount(left) <= 2 && !startsWithAmount(left)) continue;
+        // A whole sentence that merely mentions a time is still a step or an ingredient.
+        body = body.trim();
+      }
+    }
+
+    if (STEP_ALONE.test(body)) { section = 'step'; continue; }
+    const numbered = NUMBERED.test(body);
+    const bare = numbered ? body.replace(NUMBERED, '') : body;
+
+    if (section === 'note') { put('note', bare); continue; }
+
+    if (section === 'ingredient') {
+      if (/:\s*$/.test(bare) && bare.length < 60) { put('ingredient', bare); continue; }
+      if ((numbered || !startsWithAmount(bare)) && looksLikeStep(bare) && seenIng) { section = 'step'; addStep(bare, numbered); continue; }
+      const prev = rows[rows.length - 1];
+      if (prev && prev.type === 'ingredient' && !bulleted && !startsWithAmount(bare) && /^[a-z(]/.test(bare)
+        && (/,$|\b(?:and|or|of)$/.test(prev.text) || (prev.text.match(/\(/g) || []).length > (prev.text.match(/\)/g) || []).length)) {
+        prev.text += ` ${bare}`;
+        continue;
+      }
+      addIngredient(bare);
+      continue;
+    }
+    if (section === 'step') {
+      if (!numbered && !afterBlank && !bulleted) {
+        const prev = rows[rows.length - 1];
+        if (prev && prev.type === 'step' && /^[a-z(]/.test(bare) && !/[.!?:]$/.test(prev.text)) { prev.text += ` ${bare}`; continue; }
+      }
+      if (!numbered && bare.length < 70 && !/\.$/.test(bare) && startsWithAmount(bare) && !looksLikeStep(bare)) { addIngredient(bare); continue; }
+      addStep(bare, numbered);
+      continue;
+    }
+
+    // No headings yet: judge each line on its own.
+    if (numbered && (wordCount(bare) > 3 || VERB.has(firstWord(bare)))) { if (startsWithAmount(bare) && !looksLikeStep(bare)) addIngredient(bare); else addStep(bare, true); continue; }
+    if (/^for the .{2,40}:?$/i.test(bare) || (/:\s*$/.test(bare) && bare.length < 50 && (seenIng || name))) { put(seenStep ? 'step' : 'ingredient', bare.replace(/:?\s*$/, ':')); continue; }
+    if (startsWithAmount(bare)) {
+      const sentences = splitSentences(bare);
+      addIngredient(sentences[0].replace(/\.$/, ''));
+      for (const s of sentences.slice(1)) { if (startsWithAmount(s) && !looksLikeStep(s)) addIngredient(s.replace(/\.$/, '')); else addStep(s); }
+      continue;
+    }
+    if (!name && !seenIng && !seenStep && bare.length <= 80 && !(looksLikeStep(bare) && /[.!]$/.test(bare))) {
+      name = bare.replace(/^(?:recipe|title|name)\s*:\s*/i, '').replace(/[.:]$/, '');
+      continue;
+    }
+    if (FROM.test(bare) && bare.length < 80) { put('note', bare); continue; }
+    if (looksLikeStep(bare)) {
+      const sentences = splitSentences(bare);
+      const list = sentences.length > 1 && splitAmountList(sentences[0]).length > 1;
+      if (list) { addIngredient(sentences[0].replace(/\.$/, '')); for (const s of sentences.slice(1)) addStep(s); }
+      else if (!seenIng && !seenStep && !VERB.has(firstWord(bare))) put('note', bare);
+      else addStep(bare);
+      continue;
+    }
+    const prev = rows[rows.length - 1];
+    if (seenStep) { if (prev && prev.type === 'step' && !afterBlank && /^[a-z(]/.test(bare)) prev.text += ` ${bare}`; else addStep(bare); continue; }
+    if (seenIng || bulleted) { addIngredient(bare); continue; }
+    put(bare.length < 40 && wordCount(bare) <= 4 ? 'ingredient' : 'note', bare);
+  }
+
+  // One long paragraph is hard to follow at the stove, so break it into sentences.
+  const out = [];
+  for (const r of rows) {
+    if (r.type === 'step' && !r.numbered && r.text.length > 110) for (const t of breakUpLongStep(r.text)) out.push({ type: 'step', text: t });
+    else out.push({ type: r.type, text: r.text });
+  }
+  if (meta.cook == null && meta.total != null) meta.cook = Math.max(0, meta.total - (meta.prep || 0)) || null;
+  return {
+    name,
+    servings: meta.servings && meta.servings > 0 && meta.servings < 1000 ? meta.servings : null,
+    yieldUnit: meta.yieldUnit,
+    prepMin: meta.prep, cookMin: meta.cook, rows: out,
+  };
+}
