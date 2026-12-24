@@ -1,13 +1,12 @@
 // Favorites, sharing the book, backups, the PDF cookbook, groups and settings.
 import { bookTitle, recipeRow } from './book.js';
-import { LOCKED, timersSheet } from './cook.js';
+import { timersSheet } from './cook.js';
 import { emblemFor } from './emblems.js';
 import { applyLook, clothVars } from './look.js';
 import { addPhoto, forgetUrls, picture } from './photos.js';
 import { flipbook, miniBook, openNewBook } from './scenes.js';
 import { addChosen, bookFile, bookRecipes, compare, describe, readFile, replaceAll } from './share.js';
 import { COLORS, KEEP_DELETED, emptyTrash, favorites, load, markBackedUp, putBack, sampleRecipe, saveBook, saveRecipe, state } from './store.js';
-import { testSound } from './timers.js';
 import { ask, autoGrow, back, backButton, bottomBar, button, explain, filePicker, go, iconButton, land, prepareFile, refresh, sayError, sheet, stars, toast } from './ui.js';
 import { APP, fill, h, icon, isInstalled, isIOS, isoDate, plural, sayBytes, sayDate, uid } from './util.js';
 
@@ -32,7 +31,7 @@ export function favoritesScreen() {
         h('div', null, h('b', null, r.name), h('span', { class: 'quiet' }, sayDate(c.date)), people(c), c.note ? h('p', null, c.note) : null));
     }));
   }
-  return { tab: 'favorites', cls: 'favorites', main: [h('h1', null, 'Family favorites'), list], dock: h('div', { class: 'groups' }, h('div', { class: 'seg' }, seg('loved', 'Most loved'), seg('cooked', 'Most cooked'), seg('latest', 'Latest'))) };
+  return { tab: 'favorites', cls: 'favorites', main: [h('h1', null, 'Family favorites'), state.cooks.length ? h('div', { class: 'seg' }, seg('loved', 'Most loved'), seg('cooked', 'Most cooked'), seg('latest', 'Latest')) : null, list] };
 }
 
 // ---------- the More screen ----------
@@ -40,44 +39,45 @@ export function moreScreen() {
   const last = state.backup.last;
   const pick = fileInput();
   const row = (label, ic, note, act) => h('button', { type: 'button', class: 'menu-row', onclick: act }, icon(ic), h('span', null, h('b', null, label), note && h('small', null, note)));
-  const offline = h('small', null, 'Checking…');
-  const space = h('small', null, 'Checking…');
-  checkOffline().then((ok) => { offline.textContent = ok ? 'Ready. It works with no signal.' : 'Not ready yet. Leave the app open for a minute with internet.'; });
-  if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then((e) => { space.textContent = `${sayBytes(e.usage || 0)} used. Photos are shrunk to save room.`; }).catch(() => { space.textContent = 'Photos are shrunk to save room.'; });
-  else space.textContent = 'Photos are shrunk to save room.';
+  // One line each, with what it's set to on the right.
+  const setting = (label, ic, value, act) => h('button', { type: 'button', class: 'menu-row set', onclick: act }, icon(ic), h('span', null, h('b', null, label), value && h('small', null, value)));
+  const { settings } = state;
   const section = (title, ...rows) => h('section', null, h('h2', null, title), h('div', { class: 'menu' }, rows));
   return {
     tab: 'more', cls: 'more',
     main: [h('h1', null, 'More'), pick,
-      section('Keep it safe',
-        row('Back up my book', 'down', last ? `Last backup ${sayDate(isoOf(last))}${state.backup.changes ? `, ${plural(state.backup.changes, 'change')} since` : ''}` : 'No backup yet. Phones can erase saved website data.', backupSheet),
-        row('Restore from a backup', 'restore', 'Bring back recipes, photos and ratings.', () => pick.click())),
-      section('Share',
-        row('Send my whole book', 'share', 'As a file, to the other phone.', shareBook),
-        row('Open a recipe file', 'file', 'You choose what to add. Yours are never replaced.', () => pick.click()),
-        h('p', { class: 'menu-note' }, NOSYNC)),
-      section('Keepsake', row('Make a PDF cookbook', 'book', 'A cover, contents and photos, to print or keep.', () => go('more/pdf'))),
-      section('Your book',
+      section('My book',
         row('Name and cover', 'pencil', bookTitle(), () => go('more/cover')),
         row('Groups', 'card', state.groups.map((g) => g.name).join(', ') || 'None yet', () => go('more/groups')),
-        state.trash.length ? row('Deleted recipes', 'trash', `${plural(state.trash.length, 'recipe')} you can still get back.`, () => go('more/deleted')) : null),
-      section('How it looks',
-        row('Text size', 'plus', { normal: 'Normal', large: 'Large', xl: 'Extra large' }[state.settings.text], textSize),
-        row('Light or dark', state.settings.look === 'dark' ? 'moon' : 'sun', { auto: 'Same as the phone', light: 'Always light', dark: 'Always dark' }[state.settings.look], () => choose('Light or dark', 'look', [['auto', 'Same as the phone'], ['light', 'Always light'], ['dark', 'Always dark']])),
-        row('Cutscenes', 'play', state.settings.scenes === 'off' ? 'Off' : 'On. The book opens when you start the app.', () => { set('scenes', state.settings.scenes === 'off' ? 'on' : 'off'); toast(state.settings.scenes === 'off' ? 'Cutscenes are off' : 'Cutscenes are on'); }),
-        row('Which hand', 'hand', state.settings.hand === 'left' ? 'Left. The big buttons are on the left.' : 'Right. The big buttons are on the right.', () => { set('hand', state.settings.hand === 'left' ? 'right' : 'left'); toast(state.settings.hand === 'left' ? 'Set for the left hand' : 'Set for the right hand'); })),
-      section('In the kitchen', row('Kitchen cheat sheet', 'list', 'Measures, butter, swaps, pan sizes and safe temperatures.', () => go('more/kitchen'))),
-      section('Timers',
-        row('Timers', 'timer', 'Set one without a recipe.', timersSheet),
-        row('Test the alarm', 'play', 'Check that you can hear it.', async () => { const ok = await testSound(); toast(ok ? 'Did you hear three notes? If not, turn the volume up.' : 'This phone didn’t let the sound play. Tap once more.', { ms: 6000 }); }),
-        h('p', { class: 'menu-note' }, LOCKED)),
-      section('About this app',
-        h('div', { class: 'menu-row still' }, icon('phone'), h('span', null, h('b', null, 'Without internet'), offline)),
-        h('div', { class: 'menu-row still' }, icon('camera'), h('span', null, h('b', null, 'Space on this phone'), space)),
-        !isInstalled() ? row('Put it on my home screen', 'plus', 'Do this before typing recipes.', () => go('install')) : null,
-        row('Give this app as a present', 'gift', 'A link that opens like a wrapped gift, with your note.', () => go('more/gift')),
-        h('p', { class: 'menu-note' }, 'Everything stays on this phone. There’s no account, and nothing you type is sent anywhere unless you share it.'))],
+        row('Make a PDF cookbook', 'book', 'To print or keep', () => go('more/pdf')),
+        state.trash.length ? row('Deleted recipes', 'trash', `${plural(state.trash.length, 'recipe')} you can still get back`, () => go('more/deleted')) : null),
+      section('Share and back up',
+        row('Back up my book', 'down', last ? `Last backup ${sayDate(isoOf(last))}${state.backup.changes ? `, ${plural(state.backup.changes, 'change')} since` : ''}` : 'No backup yet', backupSheet),
+        row('Restore from a backup', 'restore', 'Bring back recipes and photos', () => pick.click()),
+        row('Send my whole book', 'share', 'A copy for someone else’s phone', shareBook),
+        row('Open a recipe file', 'file', 'One that somebody sent you', () => pick.click()),
+        row('Give this app as a present', 'gift', 'A link that opens like a gift', () => go('more/gift'))),
+      section('Kitchen',
+        row('Kitchen cheat sheet', 'list', 'Measures, swaps and safe temperatures', () => go('more/kitchen')),
+        row('Timers', 'timer', 'Set one without a recipe', timersSheet)),
+      section('App settings',
+        setting('Text size', 'text', { normal: 'Normal', large: 'Large', xl: 'Extra large' }[settings.text], textSize),
+        setting('Light or dark', settings.look === 'dark' ? 'moon' : 'sun', { auto: 'Same as phone', light: 'Light', dark: 'Dark' }[settings.look], () => choose('Light or dark', 'look', [['auto', 'Same as the phone'], ['light', 'Always light'], ['dark', 'Always dark']])),
+        setting('Which hand', 'hand', settings.hand === 'left' ? 'Left' : 'Right', () => { set('hand', state.settings.hand === 'left' ? 'right' : 'left'); toast(state.settings.hand === 'left' ? 'Set for the left hand' : 'Set for the right hand'); }),
+        setting('Animations', 'play', settings.scenes === 'off' ? 'Off' : 'On', () => { set('scenes', state.settings.scenes === 'off' ? 'on' : 'off'); toast(state.settings.scenes === 'off' ? 'Animations are off' : 'Animations are on'); }),
+        !isInstalled() ? setting('Put it on my home screen', 'phone', '', () => go('install')) : null,
+        setting('About this app', 'info', '', aboutSheet))],
   };
+}
+function aboutSheet() {
+  const offline = h('dd', null, 'Checking…');
+  const space = h('dd', null, 'Checking…');
+  const shrunk = 'Photos are shrunk to save room.';
+  checkOffline().then((ok) => { offline.textContent = ok ? 'Ready. It works with no signal.' : 'Not ready yet. Leave the app open for a minute with internet.'; });
+  if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then((e) => { space.textContent = `${sayBytes(e.usage || 0)} used. ${shrunk}`; }).catch(() => { space.textContent = shrunk; });
+  else space.textContent = shrunk;
+  sheet('About this app', h('dl', { class: 'about' }, h('dt', null, 'Without internet'), offline, h('dt', null, 'Space on this phone'), space,
+    h('dt', null, 'Private'), h('dd', null, 'Everything stays on this phone. There’s no account, and nothing you type is sent anywhere unless you share it.')));
 }
 export async function checkOffline() {
   try { return !!(await caches.match(new URL('index.html', document.baseURI).href)) && !!(await navigator.serviceWorker.getRegistration()); } catch { return false; }
@@ -196,6 +196,7 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); offe
 export const SKIP = 'handed-down:browser-ok';
 export function installScreen() {
   const ios = isIOS();
+  const typed = [...state.recipes.values()].some((r) => !r.sample);
   const steps = ios ? [
     [icon('share'), h('span', null, 'Tap the ', h('b', null, 'Share'), ' button in Safari. On newer iPhones, tap ', h('b', null, '•••'), ' first.')],
     [icon('plus'), h('span', null, 'Scroll down and tap ', h('b', null, 'Add to Home Screen'), '. If you see “Open as Web App”, leave it on. Then tap ', h('b', null, 'Add'), '.')],
@@ -207,12 +208,12 @@ export function installScreen() {
   ];
   return {
     bare: true, cls: 'install',
-    main: [h('img', { class: 'app-icon', src: 'icons/icon-192.png', alt: '', width: '96', height: '96' }), h('h1', null, 'First, put it on your home screen'),
-      h('p', null, ios ? 'Do this before you type any recipes. Safari and the home screen app save separately, so recipes typed here won’t show up there.' : 'That way it opens like an app and works without internet.'),
+    main: [h('img', { class: 'app-icon', src: 'icons/icon-192.png', alt: '', width: '96', height: '96' }), h('h1', null, state.profile ? 'Put it on your home screen' : 'First, put it on your home screen'),
+      h('p', null, !ios ? 'That way it opens like an app and works without internet.' : typed ? 'Safari and the home screen app save separately. Back up your book first, under More. Then restore it in the home screen app.' : 'Do this before you type any recipes. Safari and the home screen app save separately, so recipes typed here won’t show up there.'),
       h('ol', { class: 'how' }, steps.map(([ic, t]) => h('li', null, ic, t))),
       ios ? h('p', { class: 'quiet' }, 'Can’t find the Share button? You may have opened this inside another app. Copy the link and open it in Safari.') : null,
       offerInstall ? button('Add it now', async () => { offerInstall.prompt(); offerInstall = null; }, { cls: 'primary wide' }) : null,
-      h('button', { type: 'button', class: 'text-btn', onclick: () => { try { localStorage.setItem(SKIP, '1'); } catch { /* fine */ } go('', { replace: true }); } }, ios ? 'Just look around in Safari' : 'Keep going in the browser')],
+      h('button', { type: 'button', class: 'text-btn', onclick: () => { try { localStorage.setItem(SKIP, '1'); } catch { /* fine */ } if (state.profile) back(); else go('', { replace: true }); } }, state.profile ? 'Back to my book' : ios ? 'Just look around in Safari' : 'Keep going in the browser')],
   };
 }
 

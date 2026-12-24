@@ -14,7 +14,7 @@ A recipe book for your phone. Everything you type stays on your own phone. There
 - Print the whole book as a PDF cookbook
 - Back up and restore, photos and recordings included
 - Eight cloth covers, light and dark, three text sizes, and buttons for either hand
-- Short cutscenes: the book opens, pages turn, presents unwrap. They can be turned off, and they stay off for anyone whose phone is set to reduce motion
+- Short animations: the book opens, pages turn, presents unwrap. They can be turned off, and they stay off for anyone whose phone is set to reduce motion
 - Works without internet once it is on the home screen
 
 Phones don't sync with each other. Each one keeps its own book.

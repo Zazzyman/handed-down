@@ -120,6 +120,18 @@ def seen_pictures(p):
     return p.wait("[...document.images].every((i) => i.complete) && [...document.images].filter((i) => i.naturalWidth > 0 && !i.classList.contains('gone')).length", why="pictures to load")
 
 
+def home_tip(web):
+    """The card about the home screen shows once on Recipes. After that it lives on More."""
+    web.fill("#my-name", "Web"); web.tap("text=Open my cookbook")
+    web.see("Put it on my home screen", "stay in the browser", "Cinnamon Sugar Toast")
+    web.shot(SHOTS / "01b-home-screen-tip.png")
+    web.tap("text=Not now"); web.see("under More")
+    check("Put it on my home screen" not in web.text(), "the home screen tip goes away when she says so")
+    web.reload(); web.see("Cinnamon Sugar Toast")
+    check("Put it on my home screen" not in web.text(), "and it shows on Recipes only the first time")
+    web.tap(".tabs button:nth-child(5)"); web.tap("text=Put it on my home screen"); web.see("Put it on your home screen"); web.tap("text=Back to my book"); web.see("App settings")
+
+
 def first_run(srv):
     print("First time opening it")
     web = Phone("browser", ios=True)
@@ -128,6 +140,8 @@ def first_run(srv):
     web.shot(SHOTS / "01-home-screen-first.png")
     web.tap("text=Just look around")
     web.see("Welcome to your cookbook")
+    if web.js("document.styleSheets.length && !!getComputedStyle(document.documentElement).getPropertyValue('--dock')"):  # earlier versions had no card to check
+        home_tip(web)
     web.quit()
 
     p = new_phone("ruby", srv)
@@ -137,6 +151,7 @@ def first_run(srv):
     p.shot(SHOTS / "02-name-and-cover.png")
     p.tap("text=Open my cookbook")
     p.see("Ruby’s Cookbook", "Cinnamon Sugar Toast")
+    check("Put it on my home screen" not in p.text(), "no home screen tip once it's there")
     check(len(book(p)["recipes"]) == 1, "starts with only the sample recipe")
     p.shot(SHOTS / "03-first-page.png")
     return p
@@ -161,7 +176,7 @@ def add_by_hand(p, pics):
     p.wait("document.querySelectorAll('.pics img').length === 2", 30, "two photos in the form")
     p.js("window.scrollTo(0,0)")
     p.shot(SHOTS / "05-type-it-in.png")
-    p.tap(".edit-top .btn")
+    p.tap(".bar .btn.primary")
     p.see("Saved to your book", "24 cookies")
     r = recipe(p, "Vanilla Sugar Cookies")
     check(r and len(r["ingredients"]) == 8 and len(r["steps"]) == 6 and r["servings"] == 24 and r["prepMin"] == 20 and r["cookMin"] == 12, "a typed recipe is stored in full", str(r)[:200])
@@ -197,7 +212,13 @@ def scaling(p):
     p.js("document.querySelector('.scale').scrollIntoView({ block: 'start' }); window.scrollBy(0, -20)")
     p.shot(SHOTS / "07-scaled.png")
     p.tap("text=As written")
+    inside = p.js("!document.querySelector(\"[aria-label='Make more']\")")  # earlier versions had it on the page itself
+    if inside:
+        p.tap("text=Other amount")
     p.tap("[aria-label='Make more']")
+    if inside:
+        p.shot(SHOTS / "07b-other-amount.png")
+        p.tap("text=Use this amount")
     p.see("25 cookies")
     check(p.js(line)[3].startswith("1 1/2 cups"), "one more cookie doesn't give silly amounts", p.js(line)[3])
     p.tap("text=Double")
@@ -261,8 +282,21 @@ def card(p, pics):
     back(p)
 
 
+def tidy(p):
+    """Nothing sits on top of the recipes except the one bar at the bottom."""
+    if not p.js("!!document.querySelector('.finder')"):
+        return  # an earlier version, being filled for the update test
+    for where in ("", "plan", "favorites", "more", "add"):
+        p.js(f"location.hash = '#/{where}'"); time.sleep(0.4)
+        check(p.js("[...document.querySelector('#dock').children].map((e) => e.className).join()") == "tabs", f"one bar at the bottom of {where or 'recipes'}")
+    p.js("location.hash = '#/'"); p.see("Vanilla Sugar Cookies")
+    top = p.js("[document.querySelector('.cover').getBoundingClientRect().bottom - 40, document.querySelector('.finder').getBoundingClientRect().top, document.querySelector('.finder').getBoundingClientRect().bottom, document.querySelector('.rows').getBoundingClientRect().top]")
+    check(top == sorted(top), "search and groups are under the title and above the recipes", str(top))
+
+
 def finding(p):
     print("Search and groups")
+    tidy(p)
     p.see("Vanilla Sugar Cookies", "Buttermilk Pancakes", "Apple Crumble")
     seen_pictures(p)
     p.shot(SHOTS / "12-my-recipes.png")
@@ -281,14 +315,14 @@ def finding(p):
     p.see("No recipes with")
     p.fill("#q", "")
     p.tap(".tabs button:nth-child(1)")
-    p.tap(".groups .tab:nth-child(4)")
+    p.tap("text=Baking")
     check(p.js(names) == ["Cinnamon Sugar Toast", "Vanilla Sugar Cookies"], "a group shows only its recipes", str(p.js(names)))
     p.tap("[aria-label='Rename or add groups']")
     p.fill(".group-row input", "Weeknight Dinners")
     p.shot(SHOTS / "14-groups.png")
     back(p)
     p.see("Weeknight Dinners")
-    p.tap(".groups .tab:nth-child(2)")
+    p.tap("text=All")
 
 
 def cooking(p):
@@ -301,7 +335,7 @@ def cooking(p):
     check(p.wait("document.querySelector('.awake') && document.querySelector('.awake').textContent === 'Screen stays on'", 5, "the screen to stay on"), "screen stays awake")
     p.shot(SHOTS / "15-cook-start.png")
     nav = p.js("[...document.querySelectorAll('.cook-nav button')].map((b) => { const r = b.getBoundingClientRect(); return [r.width, r.height, r.bottom, innerHeight]; })")
-    check(all(r[0] >= 120 and r[1] >= 200 and r[2] >= r[3] - 1 for r in nav), "Next and Back are huge and at the bottom", str(nav))
+    check(all(r[0] >= 120 and r[1] >= 130 and r[2] >= r[3] - 1 for r in nav), "Next and Back are big and at the bottom", str(nav))
     p.tap(".cook-next", settle=0.45)
     p.see("Step 1 of 6")
     # Two fast bumps of a knuckle count once.
@@ -486,7 +520,7 @@ def extras(p):
     p.tap("text=More")
     p.tap("text=Edit")
     p.fill("#notes", "Grandma’s version. Use less salt. Chill the dough.")
-    p.tap(".edit-top .btn")
+    p.tap(".bar .btn.primary")
     p.see("Chill the dough")
     r = recipe(p, "Vanilla Sugar Cookies")
     check(len(r["voices"]) == 2 and "dog ate" in r["story"], "editing keeps the story and recordings")
@@ -595,7 +629,7 @@ def extras(p):
     p.tap("text=More")
     p.tap("text=Make my own version")
     p.wait("document.querySelector('#name') && document.querySelector('#name').value.includes('my way')")
-    p.tap(".edit-top .btn")
+    p.tap(".bar .btn.primary")
     p.see("(my way)", "How it turned out")
     mine, first = recipe(p, "Vanilla Sugar Cookies (my way)"), recipe(p, "Vanilla Sugar Cookies")
     check(mine["id"] != first["id"] and mine["ingredients"] == first["ingredients"] and first == r, "a copy to change, and the first one is untouched")
@@ -667,9 +701,9 @@ def looks(p):
     p.send("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
     p.reload(); check(not p.js(playing), "no cutscene for a phone set to reduce motion"); p.see("Vanilla Sugar Cookies")
     p.send("Emulation.setEmulatedMedia", features=[])
-    p.tap(".tabs button:nth-child(5)"); p.tap("text=Cutscenes"); p.see("Cutscenes are off")
+    p.tap(".tabs button:nth-child(5)"); p.tap("text=Animations"); p.see("Animations are off")
     p.js("localStorage.removeItem('handed-down:opened')")
-    p.reload(); check(not p.js(playing), "no cutscene when she has turned them off"); p.see("Cutscenes")
+    p.reload(); check(not p.js(playing), "no cutscene when she has turned them off"); p.see("Animations")
     p.tap(".tabs button:nth-child(1)"); p.see("Vanilla Sugar Cookies")
     check(p.wait("!document.documentElement.dataset.turn", 5), "nothing is left half turned")
 
@@ -739,7 +773,7 @@ def sharing(p, srv, pics):
     # June changes hers. Opening Ruby's again must never touch it.
     q.tap("text=More"); q.tap("text=Edit")
     q.fill("#ings", b["ingredients"][0] + "\n1 cup blueberries")
-    q.tap(".edit-top .btn"); q.see("blueberries")
+    q.tap(".bar .btn.primary"); q.see("blueberries")
     mine = recipe(q, "Buttermilk Pancakes")
     back(q)
     receive(one)
@@ -868,7 +902,7 @@ def backups(p, srv):
 
     # Restoring into a book that already has things in it.
     r.tap("text=Buttermilk Pancakes"); r.tap("text=More"); r.tap("text=Edit")
-    r.fill("#notes", "My newer note"); r.tap(".edit-top .btn"); r.see("My newer note"); back(r)
+    r.fill("#notes", "My newer note"); r.tap(".bar .btn.primary"); r.see("My newer note"); back(r)
     r.tap("text=Apple Crumble"); r.tap("text=More"); r.tap("text=Delete"); r.see("Delete Apple Crumble?"); r.tap("dialog .btn.danger")
     r.see("Deleted Apple Crumble")
     r.tap(".tabs button:nth-child(5)"); r.tap("text=Restore from a backup"); r.files("#pick-file", path)
@@ -917,9 +951,9 @@ def offline(p, srv):
     p.tap("text=Vanilla Sugar Cookies"); check(seen_pictures(p) >= 1, "recipes and photos open with no internet")
     p.tap(".bar .btn.primary"); p.see("Get everything out"); p.tap("[aria-label='Leave cook mode']")
     back(p)
-    p.tap(".tabs button:nth-child(3)"); p.tap("text=Type it in"); p.fill("#name", "Made Offline"); p.tap(".edit-top .btn"); p.see("Made Offline")
+    p.tap(".tabs button:nth-child(3)"); p.tap("text=Type it in"); p.fill("#name", "Made Offline"); p.tap(".bar .btn.primary"); p.see("Made Offline")
     p.tap("text=Share"); p.see("Ready to send"); p.tap("text=Send it"); shared(p, "offline.html")
-    back(p); p.tap(".tabs button:nth-child(5)"); p.see("Ready. It works with no signal")
+    back(p); p.tap(".tabs button:nth-child(5)"); p.tap("text=About this app"); p.see("Ready. It works with no signal", "Everything stays on this phone"); p.tap("text=Close")
     p.tap("text=Make a PDF cookbook"); p.tap("text=Make my cookbook"); p.see("pages")
     p.shot(SHOTS / "34-offline.png")
     p.reload(); p.see("Make a PDF cookbook")

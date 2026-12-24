@@ -184,7 +184,9 @@ export function timersSheet() {
   const off = T.subscribe(live);
   live();
   if (!T.list().length) draw();
-  const s = sheet('Timers', [box, button('Add a timer', () => { s.close(); newTimerSheet(); }, { cls: 'primary wide', ic: 'plus' }), h('p', { class: 'warn' }, h('b', null, LOCKED), ` ${LOCKED_MORE}`)], { onclose: off });
+  const heard = h('p', { class: 'quiet', role: 'status' });
+  const test = async () => { const ok = await T.testSound(); fill(heard, ok ? 'Did you hear three notes? If not, turn the volume up.' : 'This phone didn’t let the sound play. Tap once more.'); };
+  const s = sheet('Timers', [box, button('Add a timer', () => { s.close(); newTimerSheet(); }, { cls: 'primary wide', ic: 'plus' }), button('Test the alarm', test, { cls: 'wide', ic: 'sound' }), heard, h('p', { class: 'warn' }, h('b', null, LOCKED), ` ${LOCKED_MORE}`)], { onclose: off });
 }
 
 export function newTimerSheet(recipeId = null) {

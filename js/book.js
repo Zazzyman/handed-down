@@ -39,6 +39,19 @@ export function recipeRow(r, note = null, big = false) {
       love.votes ? h('span', { class: 'row-love' }, stars(love.avg, { small: true })) : null)));
 }
 
+/** How to keep it on the home screen. It's offered here the first time only. After that it lives on More. */
+const TIP = 'handed-down:home-tip';
+let tip = null;
+function homeTip() {
+  if (isInstalled()) return null;
+  if (tip === null) { try { tip = !localStorage.getItem(TIP); localStorage.setItem(TIP, '1'); } catch { tip = true; } }
+  if (!tip) return null;
+  const typed = [...state.recipes.values()].some((r) => !r.sample);
+  return h('div', { class: 'notice' }, h('p', null, !isIOS() ? 'It opens like an app, even without internet.' : typed ? 'Your recipes won’t move there by themselves. Back up your book first, under More.' : 'Do this before you type any recipes. Ones typed in the browser stay in the browser.'),
+    button('Put it on my home screen', () => { tip = false; go('install'); }, { cls: 'primary' }),
+    h('button', { type: 'button', class: 'text-btn', onclick: () => { tip = false; refresh(); toast('You can find it later under More'); } }, 'Not now'));
+}
+
 function notices() {
   const out = [];
   const c = cookSession();
@@ -52,10 +65,6 @@ function notices() {
       h('div', { class: 'pair' }, button('Keep going', () => go('edit'), { cls: 'primary' }), button('Throw away', async () => {
         if (await ask('Throw away what you typed?', 'This can’t be undone.', 'Throw it away', { danger: true, no: 'Keep it' })) { await saveDraft(null); refresh(); }
       }))));
-  }
-  if (isIOS() && !isInstalled()) {
-    out.push(h('div', { class: 'notice' }, h('p', null, h('b', null, 'You’re in the browser. '), 'Recipes typed here won’t show up in the home screen app, because they save separately.'),
-      button('Put it on my home screen', () => go('install'), { cls: 'primary' })));
   }
   if (backupDue()) {
     const last = state.backup.last;
@@ -76,7 +85,13 @@ function switchView() {
 export function homeScreen() {
   if (group && !state.groups.some((g) => g.id === group)) group = null;
   const list = recipesSorted(group);
-  const chip = (id, name) => h('button', { type: 'button', class: 'tab', 'aria-pressed': String(group === id), onclick: () => { group = id; refresh(); window.scrollTo(0, 0); } }, name);
+  const all = state.recipes.size;
+  const chip = (id, name) => h('button', { type: 'button', class: 'tab', 'aria-pressed': String(group === id), onclick: () => { group = id; refresh(); } }, name);
+  const groups = h('div', { class: 'groups', role: 'group', 'aria-label': 'Groups' }, chip(null, 'All'), state.groups.map((g) => chip(g.id, g.name)),
+    h('button', { type: 'button', class: 'tab edit', 'aria-label': 'Rename or add groups', onclick: () => go('more/groups') }, icon('pencil')));
+  const on = groups.querySelector('[aria-pressed="true"]');
+  requestAnimationFrame(() => { if (on.offsetLeft + on.offsetWidth > groups.clientWidth) groups.scrollLeft = on.offsetLeft - (groups.clientWidth - on.offsetWidth) / 2; });
+  const extras = group ? [] : [homeTip(), tonight(), ...notices()].filter(Boolean);
   const empty = group
     ? h('p', { class: 'empty' }, `Nothing in ${state.groups.find((g) => g.id === group).name} yet. Edit a recipe to put it here.`)
     : h('div', { class: 'empty' }, h('p', null, 'Your book is empty. The first recipe goes here.'), button('Add a recipe', () => go('add'), { cls: 'primary', ic: 'plus' }));
@@ -85,14 +100,14 @@ export function homeScreen() {
     main: [
       h('header', { class: 'cover endpaper', vars: { '--title-size': titleSize(bookTitle()) } }, mark(), h('h1', { class: 'foil' }, bookTitle())),
       h('div', { class: 'leaf' },
-        tonight(),
-        notices(),
-        list.length ? h('div', { class: 'list-top' }, h('h2', null, group ? state.groups.find((g) => g.id === group).name : 'Recipes', h('span', { class: 'count' }, String(list.length))),
-          h('button', { type: 'button', class: 'icon-btn', 'aria-label': asShelf() ? 'Show as a list' : 'Show as pictures', onclick: switchView }, icon(asShelf() ? 'list' : 'tiles'))) : null,
+        all ? h('div', { class: 'finder' },
+          h('div', { class: 'finder-top' }, h('button', { type: 'button', class: 'find', onclick: () => go('search') }, icon('search'), h('span', null, all > 1 ? `Search ${all} recipes` : 'Search recipes')),
+            h('button', { type: 'button', class: 'icon-btn', 'aria-label': asShelf() ? 'Show as a list' : 'Show as pictures', onclick: switchView }, icon(asShelf() ? 'list' : 'tiles'))),
+          groups) : null,
+        extras,
+        list.length ? h('h2', { class: extras.length ? '' : 'unseen' }, group ? state.groups.find((g) => g.id === group).name : 'Recipes') : null,
         list.length ? h('ul', { class: `rows ${asShelf() ? 'shelf' : ''}`.trim() }, list.map((r) => recipeRow(r, null, asShelf()))) : empty),
     ],
-    dock: h('div', { class: 'groups', role: 'group', 'aria-label': 'Groups' }, h('button', { type: 'button', class: 'tab find', 'aria-label': 'Search', onclick: () => go('search') }, icon('search'), 'Search'), chip(null, 'All'), state.groups.map((g) => chip(g.id, g.name)),
-      h('button', { type: 'button', class: 'tab edit', 'aria-label': 'Rename or add groups', onclick: () => go('more/groups') }, icon('pencil'))),
   };
 }
 
@@ -140,18 +155,24 @@ function scaleBox(r, redraw) {
   const set = (v) => { setFactor(r.id, Math.min(20, Math.max(0.1, v))); redraw(); };
   const is = (v) => Math.abs(f - v) < 1e-6;
   const quick = [['Half', 0.5], ['As written', 1], ['Double', 2], ['Triple', 3]];
-  const now = r.servings ? r.servings * f : null;
-  const shown = now ? String(Math.round(now * 10) / 10) : '';
-  const step = (d) => { const next = d > 0 ? Math.floor(now + 1e-6) + 1 : Math.ceil(now - 1e-6) - 1; if (next >= 1) set(next / r.servings); };
+  const shown = r.servings ? String(Math.round(r.servings * f * 10) / 10) : '';
   return h('section', { class: 'scale', 'aria-label': 'Make more or less' },
     h('div', { class: 'seg' }, quick.map(([label, v]) => h('button', { type: 'button', 'aria-pressed': String(is(v)), onclick: () => set(v) }, label))),
-    r.servings
-      ? h('div', { class: 'stepper' }, h('button', { type: 'button', 'aria-label': 'Make less', onclick: () => step(-1), disabled: now <= 1 }, icon('minus')),
-        h('output', { 'aria-live': 'polite' }, h('b', null, shown), ` ${r.yieldUnit || (shown === '1' ? 'serving' : 'servings')}`),
-        h('button', { type: 'button', 'aria-label': 'Make more', onclick: () => step(1) }, icon('plus')))
-      : null,
+    r.servings ? h('div', { class: 'makes' }, h('span', { role: 'status' }, `For ${shown} ${r.yieldUnit || (shown === '1' ? 'serving' : 'servings')}`),
+      h('button', { type: 'button', onclick: () => amountSheet(r, set) }, 'Other amount')) : null,
     f !== 1 ? h('p', { class: 'warn', role: 'status' }, h('b', null, 'Cooking times and pan sizes don’t scale the same way. '),
       f > 1 ? 'Use a bigger pan or two pans, and check that it’s done by looking, not by the clock.' : 'Use a smaller pan and start checking early, because a small batch cooks faster.') : null);
+}
+
+/** Any number she likes, for when half or double isn't it. */
+function amountSheet(r, set) {
+  let n = Math.round(r.servings * factorOf(r.id) * 10) / 10;
+  const box = h('input', { class: 'field', inputmode: 'decimal', maxlength: '5', 'aria-label': 'How many', autocomplete: 'off', enterkeyhint: 'done', value: String(n), oninput: () => { n = parseFloat(box.value.replace(',', '.')) || 0; }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); use(); } } });
+  const step = (d) => { n = Math.max(1, d > 0 ? Math.floor(n + 1e-6) + 1 : Math.ceil(n - 1e-6) - 1); box.value = String(n); };
+  const use = () => { if (!(n > 0)) { box.focus(); return; } s.close(); set(n / r.servings); };
+  const s = sheet('How much are you making?', [
+    h('div', { class: 'stepper big' }, h('button', { type: 'button', 'aria-label': 'Make less', onclick: () => step(-1) }, icon('minus')), h('label', null, box, h('span', null, r.yieldUnit || 'servings')), h('button', { type: 'button', 'aria-label': 'Make more', onclick: () => step(1) }, icon('plus'))),
+    button('Use this amount', use, { cls: 'primary wide' })], { closeLabel: 'Cancel' });
 }
 
 export function ingredientItems(lines, f, { checked = null, onToggle = null } = {}) {
@@ -174,8 +195,8 @@ export function recipeScreen(id) {
   const live = h('div');
   const draw = () => fill(live,
     r.ingredients.length ? [
-      scaleBox(r, draw),
       h('h2', null, 'Ingredients'),
+      scaleBox(r, draw),
       h('ul', { class: 'ings' }, ingredientItems(r.ingredients, factorOf(id), { checked: marks, onToggle: (i) => { if (marks.has(i)) marks.delete(i); else marks.add(i); } })),
       button('Add to shopping list', () => listSheet([{ r, f: factorOf(id) }]), { cls: 'wide', ic: 'cart' }),
     ] : null);

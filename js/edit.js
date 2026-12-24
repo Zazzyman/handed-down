@@ -250,8 +250,8 @@ export function editScreen() {
   };
 
   const form = h('div', { class: 'form' },
-    r.cards.length ? null : pics,
     name,
+    r.cards.length ? null : pics,
     h('label', { class: 'label', for: 'ings' }, 'Ingredients', h('small', null, 'one on each line')), linesBox('ings', 'ingredients', '2 cups flour\n1 tsp salt\na pinch of nutmeg', 'Ingredients, one on each line'),
     h('label', { class: 'label', for: 'steps' }, 'Steps', h('small', null, 'one on each line')), linesBox('steps', 'steps', 'Heat the oven to 350.\nMix everything.\nBake 25 minutes.', 'Steps, one on each line'),
     facts(r, changed), groupPicker(r, changed),
@@ -285,7 +285,7 @@ export function editScreen() {
   }
   return {
     cls: 'edit', leave,
-    main: [h('div', { class: 'edit-top' }, h('h1', null, before ? 'Edit recipe' : 'New recipe'), button('Save', save, { cls: 'primary small' })), form],
+    main: [h('h1', null, before ? 'Edit recipe' : 'New recipe'), form],
     dock: bottomBar(backButton('', cancel), button('Save recipe', save, { cls: 'primary grow' })),
     after: () => { if (d.isNew && !r.name && !touched) name.focus(); },
   };

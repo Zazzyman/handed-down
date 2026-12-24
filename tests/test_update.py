@@ -18,7 +18,7 @@ import traceback
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-OLD_REF = sys.argv[1] if len(sys.argv) > 1 else "f5ffdba"
+OLD_REF = sys.argv[1] if len(sys.argv) > 1 else "c94a3a1"
 sys.argv = [sys.argv[0], *sys.argv[2:3]]
 import pictures  # noqa: E402
 import test_app as T  # noqa: E402
@@ -34,7 +34,7 @@ WHOLE = """(async () => { const db = await new Promise((ok, no) => { const q = i
   const flat = async (v) => { if (v instanceof ArrayBuffer) return `${v.byteLength}:${await hex(v)}`; if (v instanceof Blob) return flat(await v.arrayBuffer()); if (Array.isArray(v)) return Promise.all(v.map(flat));
     if (v && typeof v === 'object') return Object.fromEntries(await Promise.all(Object.entries(v).map(async ([k, x]) => [k, await flat(x)]))); return v === undefined ? null : v; };
   const out = {}; for (const s of [...db.objectStoreNames]) { const keys = await read(s, 'getAllKeys'), rows = await read(s, 'getAll'); out[s] = {}; for (const [i, k] of keys.entries()) out[s][k] = await flat(rows[i]); } db.close(); return out; })()"""
-NEW = "!!document.querySelector('link[href*=\"scenes.css\"]') && !document.querySelector('.scene')"
+NEW = "!!getComputedStyle(document.documentElement).getPropertyValue('--dock') && !document.querySelector('.scene')"
 
 
 def differences(a, b):
@@ -125,7 +125,7 @@ def main():
         p.see("Unfinished recipe", "Half Typed Soup", "Beans")
         p.shot(SHOTS / "updated-first.png")
         p.tap("text=Keep going"); check("3 carrots" in p.js("document.querySelector('#ings').value"), "a half-typed recipe is still there")
-        p.fill("#steps", "Simmer for 20 minutes."); p.tap(".edit-top .btn"); p.see("Half Typed Soup")
+        p.fill("#steps", "Simmer for 20 minutes."); p.tap(".bar .btn.primary"); p.see("Half Typed Soup")
         check(p.js("document.documentElement.dataset.text + document.documentElement.dataset.hand") == "largeleft", "her text size and hand are kept")
         looks_whole(p, before, "updated")
         now = p.js(WHOLE)

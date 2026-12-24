@@ -58,7 +58,7 @@ function weekView() {
   const days = nextDays();
   const planned = days.flatMap((d) => plannedFor(d.iso)).filter((w) => w.recipeId);
   return [
-    h('h1', null, 'This week'),
+    planned.length || days.some((d) => plannedFor(d.iso).length) ? null : h('p', { class: 'quiet' }, 'Tap + to plan a recipe or write a note.'),
     h('div', { class: 'week' }, days.map((d, i) => h('section', { class: `day ${i ? '' : 'now'} ${plannedFor(d.iso).length ? 'has' : ''}`.trim() },
       h('div', { class: 'day-name', 'aria-hidden': 'true' }, h('b', null, String(+d.iso.slice(8))), h('span', { class: 'quiet' }, new Date(`${d.iso}T12:00`).toLocaleDateString(undefined, { month: 'short' }))),
       h('div', { class: 'day-items' }, h('h2', null, d.name), plannedFor(d.iso).map((w) => h('div', { class: 'planned' },
@@ -70,8 +70,7 @@ function weekView() {
           ['Take it off', 'trash', () => { state.week = state.week.filter((x) => x.id !== w.id); save(); refresh(); toast('Taken off', { action: 'Undo', onclick: () => { put(w); refresh(); } }); }],
         ]))))),
       iconButton(`Add to ${d.name}`, 'plus', () => pickFor(d))))),
-    planned.length ? button('Make the shopping list', () => listSheet(planned.map((w) => ({ r: state.recipes.get(w.recipeId), f: w.factor || 1 }))), { cls: 'primary wide', ic: 'cart' })
-      : h('p', { class: 'quiet' }, 'Tap + to put a recipe on a day, or a note like “Leftovers”. Then make one shopping list for the whole week.'),
+    planned.length ? button('Make the shopping list', () => listSheet(planned.map((w) => ({ r: state.recipes.get(w.recipeId), f: w.factor || 1 }))), { cls: 'primary wide', ic: 'cart' }) : null,
   ];
 }
 
@@ -111,7 +110,6 @@ function shopView() {
   const row = (it) => h('li', null, h('button', { type: 'button', class: 'tick', 'aria-pressed': String(it.done), onclick: () => { it.done = !it.done; save(); refresh(); } }, h('i', { 'aria-hidden': 'true' }, icon('check')),
     h('span', null, h('b', null, it.name), howMuch(it) ? ` ${howMuch(it)}` : '', it.recipes.length ? h('small', null, it.recipes.join(', ')) : null)));
   return [
-    h('h1', null, 'Shopping list'),
     h('div', { class: 'add-person' }, input, iconButton('Add it', 'plus', add)),
     !state.shopping.length ? h('p', { class: 'empty' }, 'Nothing to buy. Open a recipe and tap “Add to shopping list”, or type something above.') : null,
     AISLES.map((name, n) => { const here = open.filter((i) => aisleOf(i.name) === n); return here.length ? h('section', { class: 'aisle' }, h('h2', null, name), h('ul', { class: 'ings' }, here.map(row))) : null; }),
@@ -123,7 +121,7 @@ function shopView() {
 export function planScreen() {
   const n = state.shopping.filter((i) => !i.done).length;
   const seg = (id, label) => h('button', { type: 'button', 'aria-pressed': String(tab === id), onclick: () => { tab = id; refresh(); window.scrollTo(0, 0); } }, label);
-  return { tab: 'plan', cls: 'plan', main: tab === 'week' ? weekView() : shopView(), dock: h('div', { class: 'groups' }, h('div', { class: 'seg' }, seg('week', 'This week'), seg('shop', n ? `Shopping list (${n})` : 'Shopping list'))) };
+  return { tab: 'plan', cls: 'plan', main: [h('h1', null, 'Plan'), h('div', { class: 'seg' }, seg('week', 'This week'), seg('shop', n ? `Shopping list (${n})` : 'Shopping list')), tab === 'week' ? weekView() : shopView()] };
 }
 
 /** Tonight's dinner, one tap away on the front page. */
