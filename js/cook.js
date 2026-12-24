@@ -2,7 +2,9 @@
 import { isHeading, lineText, mentionsAmount, scaleLine } from './amounts.js';
 import { canSpeak, hushVoice, speak } from './aloud.js';
 import { factorOf, ingredientItems, setFactor } from './book.js';
+import { canMove } from './look.js';
 import { addPhoto, picture } from './photos.js';
+import { finishScene } from './scenes.js';
 import { findTimes, matchSteps, sayDuration } from './steps.js';
 import { saveCook, saveRecipe, state } from './store.js';
 import * as T from './timers.js';
@@ -44,7 +46,7 @@ export function cookScreen(id) {
 
   const body = h('div', { class: 'cook-body', tabindex: '-1' });
   const where = h('p', { class: 'cook-where', role: 'status' });
-  const bar = h('div', { class: 'cook-progress', 'aria-hidden': 'true' }, h('i'));
+  const bar = h('div', { class: `cook-progress ${total > 16 ? 'many' : ''}`.trim(), 'aria-hidden': 'true' }, Array.from({ length: Math.max(1, total) }, () => h('i')));
   const timers = h('div', { class: 'cook-timers' });
   const prev = bigButton('Back', 'back', () => move(-1), 'cook-prev');
   const next = bigButton('Next', 'next', () => move(1), 'cook-next');
@@ -63,12 +65,13 @@ export function cookScreen(id) {
     draw();
     talk();
     body.scrollTop = 0;
+    if (canMove()) [...body.children].forEach((el, i) => el.animate([{ opacity: 0, transform: `translateX(${d * 36}px)` }, { opacity: 1, transform: 'none' }], { duration: 260 + i * 40, delay: i * 25, easing: 'cubic-bezier(.22, .8, .24, 1)', fill: 'backwards' }));
   };
-  const finish = () => { forgetCooking(); go(`cooked/${id}`, { replace: true }); };
+  const finish = () => { forgetCooking(); finishScene(r, () => go(`cooked/${id}`, { replace: true })); };
 
   function draw() {
     where.textContent = at === 0 ? 'Before you start' : `Step ${at} of ${total}`;
-    bar.firstChild.style.setProperty('width', `${total ? (at / total) * 100 : 100}%`);
+    [...bar.children].forEach((el, i) => el.classList.toggle('on', i < at || !total));
     prev.disabled = at === 0;
     next.querySelector('span').textContent = at === total ? 'All done' : at === 0 ? 'Start' : 'Next';
     if (at === 0) {
@@ -109,11 +112,11 @@ export function cookScreen(id) {
     if (now !== shape) {
       // Rebuild only when a timer comes or goes, so a tap is never lost to a redraw.
       shape = now;
-      fill(timers, l.map((t) => h('button', { type: 'button', class: `chip-timer ${t.state}`, onclick: timersSheet }, h('span', null, t.name), h('b'))),
+      fill(timers, l.map((t) => h('button', { type: 'button', class: `chip-timer ${t.state}`, onclick: timersSheet }, ring(), h('span', null, t.name), h('b'))),
         h('button', { type: 'button', class: 'chip-timer add', onclick: () => newTimerSheet(id) }, icon('timer'), l.length ? 'Add' : 'Set a timer'),
         canSpeak() ? h('button', { type: 'button', class: 'chip-timer add talk', 'aria-pressed': String(aloud), onclick: (e) => { aloud = !aloud; e.currentTarget.setAttribute('aria-pressed', String(aloud)); if (aloud) talk(); else hushVoice(); draw(); } }, icon('sound'), 'Read aloud') : null);
     }
-    timers.querySelectorAll('.chip-timer:not(.add) b').forEach((el, i) => { el.textContent = l[i].state === 'done' ? 'Done' : T.clock(T.left(l[i])); });
+    timers.querySelectorAll('.chip-timer:not(.add)').forEach((el, i) => { el.lastChild.textContent = l[i].state === 'done' ? 'Done' : T.clock(T.left(l[i])); turnRing(el.firstChild, l[i]); });
   };
   const off = T.subscribe(drawTimers);
 
@@ -130,7 +133,7 @@ export function cookScreen(id) {
   drawTimers();
   keep();
   const tick = setInterval(showAwake, 1500);
-  return { bare: true, main: [screen], leave: () => { off(); clearInterval(tick); T.keepAwake(T.running().length > 0); } };
+  return { bare: true, bar: 'card', main: [screen], leave: () => { off(); clearInterval(tick); T.keepAwake(T.running().length > 0); } };
 }
 
 const scaleWords = (r, f) => (r.servings ? `Making ${Math.round(r.servings * f * 10) / 10} ${r.yieldUnit || 'servings'}` : f === 0.5 ? 'Making half' : f === 2 ? 'Making double' : f === 3 ? 'Making triple' : `Making ${Math.round(f * 100) / 100} times the recipe`);
@@ -152,6 +155,9 @@ function bigButton(label, ic, act, cls) {
 }
 
 // ---------- timers on every screen ----------
+/** A ring that empties as the time runs down. */
+const ring = () => h('i', { class: 'ring', 'aria-hidden': 'true' });
+const turnRing = (el, t) => el.style.setProperty('--p', String(t.total ? Math.round(Math.min(1, T.left(t) / t.total) * 1000) / 1000 : 0));
 let told = false;
 function firstTimerNote() {
   if (told) { toast('Timer started'); return; }
@@ -204,12 +210,14 @@ export function timerStrip() {
   const name = h('span');
   const time = h('b');
   const more = h('small');
-  el.append(icon('timer'), name, time, more);
+  const face = ring();
+  el.append(face, name, time, more);
   T.subscribe((l) => {
     const live = l.filter((t) => t.state !== 'done').sort((a, b) => T.left(a) - T.left(b));
     el.hidden = !live.length;
     document.body.classList.toggle('has-timers', !!live.length);
     if (!live.length) return;
+    turnRing(face, live[0]);
     name.textContent = live[0].name;
     time.textContent = live[0].state === 'paused' ? 'Paused' : T.clock(T.left(live[0]));
     more.textContent = live.length > 1 ? `+${live.length - 1} more` : '';

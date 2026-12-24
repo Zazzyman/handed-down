@@ -8,7 +8,8 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
-<meta name="theme-color" content="#fffdf8">
+<meta name="theme-color" content="#8e1f19">
+<meta name="color-scheme" content="light dark">
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,13 +18,25 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script src="js/first.js"></script>
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/scenes.css">
 <script type="module" src="js/app.js"></script>
 </head>
 <body>
-<main id="screen" class="screen" tabindex="-1"><p class="slow">Still opening. If this stays here, check your internet and <a href="./">try again</a>.</p></main>
+<svg class="defs" width="0" height="0" aria-hidden="true"><defs>
+<linearGradient id="foil-line" gradientUnits="userSpaceOnUse" x1="6" y1="4" x2="42" y2="44"><stop class="f2" offset="0"/><stop class="f1" offset=".34"/><stop class="f2" offset=".6"/><stop class="f3" offset="1"/></linearGradient>
+</defs></svg>
+<main id="screen" class="screen" tabindex="-1"></main>
 <div id="bottom"><div id="timers"></div><div id="dock"></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="opening" class="scene opening">
+<div class="leaf-turn" aria-hidden="true"></div>
+<div class="hardcover" aria-hidden="true">
+<div class="board cloth"><div class="frame"></div><div class="stamp"><svg class="mark" viewBox="0 0 96 192" fill="url(#foil)"><linearGradient id="foil" x1="0" y1="0" x2="1" y2="1"><stop class="f2" offset="0"/><stop class="f1" offset=".32"/><stop class="f2" offset=".55"/><stop class="f3" offset=".82"/><stop class="f2" offset="1"/></linearGradient><path pathLength="100" fill-rule="evenodd" d="M48 4C74 4 88 30 88 56c0 26-14 42-31 47-2 .7-2.8 2.5-2.7 6L58 172c.5 10-4 16-10 16s-10.5-6-10-16l3.7-63c.1-3.5-.7-5.3-2.7-6C22 98 8 82 8 56 8 30 22 4 48 4ZM48 79C34 69 25.500 60 25.500 47.500c0-8 6-13.5 12.7-13.5 4.300 0 7.700 2.300 9.800 6 2.100-3.700 5.500-6 9.800-6 6.700 0 12.7 5.500 12.7 13.5C70.500 60 62 69 48 79Z"/></svg><p class="cover-name"></p></div><i class="glint"></i></div>
+</div>
+<p class="slow">Still opening. If this stays here, check your internet and <a href="./">try again</a>.</p>
+</div>
 <noscript>This recipe book needs JavaScript turned on.</noscript>
 </body>
 </html>

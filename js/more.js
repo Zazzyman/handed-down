@@ -1,9 +1,12 @@
 // Favorites, sharing the book, backups, the PDF cookbook, groups and settings.
 import { bookTitle, recipeRow } from './book.js';
 import { LOCKED, timersSheet } from './cook.js';
+import { emblemFor } from './emblems.js';
+import { applyLook, clothVars } from './look.js';
 import { addPhoto, forgetUrls, picture } from './photos.js';
+import { flipbook, miniBook, openNewBook } from './scenes.js';
 import { addChosen, bookFile, bookRecipes, compare, describe, readFile, replaceAll } from './share.js';
-import { COLORS, KEEP_DELETED, colorOf, emptyTrash, favorites, load, markBackedUp, putBack, sampleRecipe, saveBook, saveRecipe, state } from './store.js';
+import { COLORS, KEEP_DELETED, emptyTrash, favorites, load, markBackedUp, putBack, sampleRecipe, saveBook, saveRecipe, state } from './store.js';
 import { testSound } from './timers.js';
 import { ask, autoGrow, back, backButton, bottomBar, button, explain, filePicker, go, iconButton, land, prepareFile, refresh, sayError, sheet, stars, toast } from './ui.js';
 import { APP, fill, h, icon, isInstalled, isIOS, isoDate, plural, sayBytes, sayDate, uid } from './util.js';
@@ -20,12 +23,12 @@ export function favoritesScreen() {
   const people = (c) => c.ratings.map((x) => h('span', { class: 'who' }, x.name, stars(x.stars, { small: true })));
   let list;
   if (!state.cooks.length) list = h('p', { class: 'empty' }, 'Nothing here yet. When you finish cooking something, save how it turned out and everyone’s stars. The favorites rise to the top.');
-  else if (favTab === 'loved') list = fav.loved.length ? h('ol', { class: 'rows ranked' }, fav.loved.map((x) => recipeRow(x.r, h('span', { class: 'quiet' }, `${(Math.round(x.avg * 10) / 10).toFixed(1)} from ${plural(x.votes, 'rating')}`)))) : h('p', { class: 'empty' }, 'No stars yet. Add some after you cook.');
-  else if (favTab === 'cooked') list = h('ol', { class: 'rows ranked' }, fav.cooked.map((x) => recipeRow(x.r, h('span', { class: 'quiet' }, `Made ${plural(x.times, 'time')}, last on ${sayDate(x.last)}`))));
+  else if (favTab === 'loved') list = fav.loved.length ? h('ol', { class: 'rows ranked' }, fav.loved.map((x, i) => recipeRow(x.r, h('span', { class: 'quiet' }, `${(Math.round(x.avg * 10) / 10).toFixed(1)} from ${plural(x.votes, 'rating')}`), !i))) : h('p', { class: 'empty' }, 'No stars yet. Add some after you cook.');
+  else if (favTab === 'cooked') list = h('ol', { class: 'rows ranked' }, fav.cooked.map((x, i) => recipeRow(x.r, h('span', { class: 'quiet' }, `Made ${plural(x.times, 'time')}, last on ${sayDate(x.last)}`), !i)));
   else {
     list = h('ul', { class: 'cooks diary' }, latest.map((c) => {
       const r = state.recipes.get(c.recipeId);
-      return r && h('li', null, h('button', { type: 'button', class: 'cook-pic', 'aria-label': r.name, onclick: () => go(`recipe/${r.id}`) }, c.photo ? picture(c.photo, { small: true }) : icon('pot')),
+      return r && h('li', null, h('button', { type: 'button', class: `cook-pic ${c.photo ? '' : 'cloth'}`.trim(), 'aria-label': r.name, onclick: () => go(`recipe/${r.id}`) }, c.photo ? picture(c.photo, { small: true }) : emblemFor(r.name, 'stamped')),
         h('div', null, h('b', null, r.name), h('span', { class: 'quiet' }, sayDate(c.date)), people(c), c.note ? h('p', null, c.note) : null));
     }));
   }
@@ -48,7 +51,7 @@ export function moreScreen() {
     main: [h('h1', null, 'More'), pick,
       section('Keep it safe',
         row('Back up my book', 'down', last ? `Last backup ${sayDate(isoOf(last))}${state.backup.changes ? `, ${plural(state.backup.changes, 'change')} since` : ''}` : 'No backup yet. Phones can erase saved website data.', backupSheet),
-        row('Restore from a backup', 'up', 'Bring back recipes, photos and ratings.', () => pick.click())),
+        row('Restore from a backup', 'restore', 'Bring back recipes, photos and ratings.', () => pick.click())),
       section('Share',
         row('Send my whole book', 'share', 'As a file, to the other phone.', shareBook),
         row('Open a recipe file', 'file', 'You choose what to add. Yours are never replaced.', () => pick.click()),
@@ -57,9 +60,12 @@ export function moreScreen() {
       section('Your book',
         row('Name and cover', 'pencil', bookTitle(), () => go('more/cover')),
         row('Groups', 'card', state.groups.map((g) => g.name).join(', ') || 'None yet', () => go('more/groups')),
-        row('Which hand', 'hand', state.settings.hand === 'left' ? 'Left. The big buttons are on the left.' : 'Right. The big buttons are on the right.', async () => { state.settings = { ...state.settings, hand: state.settings.hand === 'left' ? 'right' : 'left' }; applyLook(); refresh(); toast(state.settings.hand === 'left' ? 'Set for the left hand' : 'Set for the right hand'); try { await saveBook(); } catch (e) { sayError(e); } }),
-        state.trash.length ? row('Deleted recipes', 'trash', `${plural(state.trash.length, 'recipe')} you can still get back.`, () => go('more/deleted')) : null,
-        row('Text size', 'plus', { normal: 'Normal', large: 'Large', xl: 'Extra large' }[state.settings.text], textSize)),
+        state.trash.length ? row('Deleted recipes', 'trash', `${plural(state.trash.length, 'recipe')} you can still get back.`, () => go('more/deleted')) : null),
+      section('How it looks',
+        row('Text size', 'plus', { normal: 'Normal', large: 'Large', xl: 'Extra large' }[state.settings.text], textSize),
+        row('Light or dark', state.settings.look === 'dark' ? 'moon' : 'sun', { auto: 'Same as the phone', light: 'Always light', dark: 'Always dark' }[state.settings.look], () => choose('Light or dark', 'look', [['auto', 'Same as the phone'], ['light', 'Always light'], ['dark', 'Always dark']])),
+        row('Cutscenes', 'play', state.settings.scenes === 'off' ? 'Off' : 'On. The book opens when you start the app.', () => { set('scenes', state.settings.scenes === 'off' ? 'on' : 'off'); toast(state.settings.scenes === 'off' ? 'Cutscenes are off' : 'Cutscenes are on'); }),
+        row('Which hand', 'hand', state.settings.hand === 'left' ? 'Left. The big buttons are on the left.' : 'Right. The big buttons are on the right.', () => { set('hand', state.settings.hand === 'left' ? 'right' : 'left'); toast(state.settings.hand === 'left' ? 'Set for the left hand' : 'Set for the right hand'); })),
       section('In the kitchen', row('Kitchen cheat sheet', 'list', 'Measures, butter, swaps, pan sizes and safe temperatures.', () => go('more/kitchen'))),
       section('Timers',
         row('Timers', 'timer', 'Set one without a recipe.', timersSheet),
@@ -77,17 +83,17 @@ export async function checkOffline() {
   try { return !!(await caches.match(new URL('index.html', document.baseURI).href)) && !!(await navigator.serviceWorker.getRegistration()); } catch { return false; }
 }
 
-function textSize() {
-  const s = sheet('Text size', h('div', { class: 'menu' }, [['normal', 'Normal'], ['large', 'Large'], ['xl', 'Extra large']].map(([id, label]) =>
-    h('button', { type: 'button', class: `menu-row size-${id}`, 'aria-pressed': String(state.settings.text === id), onclick: async () => { state.settings = { ...state.settings, text: id }; applyLook(); s.close(); refresh(); try { await saveBook(); } catch (e) { sayError(e); } } }, state.settings.text === id ? icon('check') : h('i', { class: 'ic' }), h('span', null, h('b', null, label))))));
+function set(key, value) {
+  state.settings = { ...state.settings, [key]: value };
+  applyLook();
+  refresh();
+  saveBook().catch((e) => sayError(e));
 }
-export function applyLook() {
-  const c = colorOf(state.profile && state.profile.color);
-  const root = document.documentElement;
-  for (const [k, v] of Object.entries({ '--cover': c.hex, '--cover-rgb': c.rgb, '--cover-dark': c.dark, '--tint': c.tint })) root.style.setProperty(k, v);
-  root.dataset.text = state.settings.text;
-  root.dataset.hand = state.settings.hand;
+function choose(title, key, options, cls = () => '') {
+  const s = sheet(title, h('div', { class: 'menu' }, options.map(([id, label]) =>
+    h('button', { type: 'button', class: `menu-row ${cls(id)}`.trim(), 'aria-pressed': String(state.settings[key] === id), onclick: () => { s.close(); set(key, id); } }, state.settings[key] === id ? icon('check') : h('i', { class: 'ic' }), h('span', null, h('b', null, label))))));
 }
+const textSize = () => choose('Text size', 'text', [['normal', 'Normal'], ['large', 'Large'], ['xl', 'Extra large']], (id) => `size-${id}`);
 
 // ---------- deleted recipes ----------
 export function deletedScreen() {
@@ -125,15 +131,10 @@ export function groupsScreen() {
 }
 
 // ---------- name and cover ----------
-function coverPreview(name, color, title) {
-  const c = colorOf(color);
-  const words = title || (name.trim() ? `${name.trim()}’s Cookbook` : 'Your Cookbook');
-  const longest = Math.max(...words.split(/\s+/).map((w) => w.length));
-  return h('div', { class: `mini-book ${longest > 14 ? 'longest' : longest > 9 ? 'long' : ''}`.trim(), vars: { '--cover': c.hex, '--cover-rgb': c.rgb, '--cover-dark': c.dark }, 'aria-hidden': 'true' }, h('span', null, words));
-}
+const coverPreview = (name, color, title) => miniBook((title || '').trim() || (name.trim() ? `${name.trim()}’s Cookbook` : 'Your Cookbook'), color);
 function colorPicker(value, onpick) {
   const box = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Cover color' });
-  const draw = () => fill(box, COLORS.map((c) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(c.id === value), vars: { '--c': c.hex }, onclick: () => { value = c.id; onpick(c.id); draw(); } }, h('i', null, c.id === value ? icon('check') : null), c.name)));
+  const draw = () => fill(box, COLORS.map((c) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(c.id === value), vars: clothVars(c), onclick: () => { value = c.id; onpick(c.id); draw(); } }, h('i', { class: 'cloth' }, c.id === value ? icon('check') : null), c.name)));
   draw();
   return box;
 }
@@ -157,6 +158,7 @@ export function welcomeScreen() {
       if (!state.recipes.size) await saveRecipe(sampleRecipe(), { quiet: true });
       await saveBook();
       applyLook();
+      openNewBook(bookTitle());
       go('', { replace: true });
     } catch (e) { state.profile = null; sayError(e, 'It couldn’t get started'); }
   };
@@ -345,7 +347,7 @@ export function pdfScreen() {
     title.dispatchEvent(new Event('change'));
     words.dispatchEvent(new Event('change'));
     prepareFile({
-      title: 'Your cookbook', busy: 'Setting the pages…', buttonLabel: 'Print, save or share',
+      title: 'Your cookbook', busy: 'Setting the pages…', art: flipbook(), buttonLabel: 'Print, save or share',
       make: async (onProgress) => (await import('./pdf.js')).makeCookbook({ withCooks, onProgress }),
       ready: (m) => `${plural(m.pages, 'page')}, ${plural(m.recipes, 'recipe')} (${sayBytes(m.file.size)}). In the share sheet, choose Print, Save to Files, or Books.`,
       onsent: (how) => toast(how === 'saved' ? 'Saved to your downloads. Open it there to print.' : 'Your cookbook is on its way'),

@@ -13,6 +13,8 @@ A recipe book for your phone. Everything you type stays on your own phone. There
 - Share one recipe or the whole book as a file
 - Print the whole book as a PDF cookbook
 - Back up and restore, photos and recordings included
+- Eight cloth covers, light and dark, three text sizes, and buttons for either hand
+- Short cutscenes: the book opens, pages turn, presents unwrap. They can be turned off, and they stay off for anyone whose phone is set to reduce motion
 - Works without internet once it is on the home screen
 
 Phones don't sync with each other. Each one keeps its own book.
@@ -26,4 +28,5 @@ Plain HTML, CSS and JavaScript. Nothing to install and nothing to build. No outs
 - After changing any app file, run `python tools/stamp.py`. Phones notice an update only when `sw.js` changes.
 - `python tests/test_logic.py` checks scaling, shopping lists, step matching and pasted recipes.
 - `python tests/test_app.py` uses the whole app on make-believe phones. It needs Python and Google Chrome.
-- `python tools/icons.py` draws the icons again.
+- `python tests/test_update.py` fills a book in an earlier version, updates it, and checks that nothing changed.
+- `python tools/icons.py` draws the icons again, and `python tools/cloth.py` weaves the cover cloth.

@@ -4,7 +4,8 @@ import * as db from './db.js';
 import { lineText, scaleLine } from './amounts.js';
 import { rebuildPhoto, signature } from './photos.js';
 import { ZipWriter, crc32, openZip } from './zip.js';
-import { bookRecord, fingerprint, load, state } from './store.js';
+import { MARK } from './emblems.js';
+import { bookRecord, colorOf, fingerprint, load, state } from './store.js';
 import { MAX_SOUND, SOUNDS } from './voice.js';
 import { APP, fold, plural, safeFileName, sayMinutes, today, uid } from './util.js';
 
@@ -68,16 +69,25 @@ export async function recipeFile(r, { withCooks = false } = {}) {
   const data = { app: 'handed-down', format: FORMAT, kind: 'recipe', from, made: new Date().toISOString(), groups: outRecipe(r).groups, recipes: [outRecipe(r)], cooks, photos, voices };
   const pick = (list) => list.map((p) => tags.get(p.id) || '').join('');
   const facts = factsOf(r).map(esc).join(' &middot; ');
+  const look = colorOf(state.profile && state.profile.color);
   const parts = [`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(r.name)}</title>
-<style>body{margin:0 auto;max-width:640px;padding:20px;font:18px/1.5 -apple-system,system-ui,sans-serif;color:#2b211b;background:#fffdf9}h1{font:bold 30px/1.2 Georgia,serif;margin:20px 0 6px}h2{font:bold 21px Georgia,serif;margin:26px 0 6px}.how{background:#eef4ec;border-radius:12px;padding:14px 16px;margin:0}img{display:block;width:100%;height:auto;border-radius:12px;margin:14px 0}audio{width:100%}li{margin:7px 0}.n{font-style:italic;white-space:pre-line}</style></head><body>
+<style>:root{color-scheme:light dark;--ink:#1d1d1f;--soft:#6a6a70;--page:#fff;--line:#e4e4e8;--tint:${look.hex}}
+@media (prefers-color-scheme:dark){:root{--ink:#f3f3f5;--soft:#a5a5ad;--page:#121215;--line:#303036;--tint:${look.lit}}}
+*{box-sizing:border-box}body{margin:0 auto;max-width:640px;padding:0 0 40px;font:18px/1.5 -apple-system,system-ui,sans-serif;color:var(--ink);background:var(--page)}
+header{padding:34px 24px 30px;text-align:center;color:${look.foil[0]};background:${look.cloth};background-image:linear-gradient(135deg,rgba(255,255,255,.14),transparent 45%,rgba(0,0,0,.24))}
+header svg{display:block;height:64px;margin:0 auto 14px;fill:${look.foil[1]}}h1{font:600 32px/1.15 ui-serif,"New York",Georgia,serif;margin:0;letter-spacing:-.01em;overflow-wrap:break-word}header p{margin:10px 0 0;color:${look.foil[1]}}
+main{padding:0 22px}h2{font:600 23px/1.2 ui-serif,"New York",Georgia,serif;margin:32px 0 8px}img{display:block;width:100%;height:auto;border-radius:18px;margin:18px 0}audio{width:100%}
+ul,ol{margin:0;padding:0;list-style:none}li{padding:11px 0;border-bottom:1px solid var(--line)}li:last-child{border:0}ol{counter-reset:s}ol li{position:relative;padding-left:38px}ol li::before{counter-increment:s;content:counter(s);position:absolute;left:0;font:600 21px/1.3 ui-serif,"New York",Georgia,serif;color:var(--tint)}
+.n{margin:22px 0 0;padding-left:16px;border-left:3px solid var(--tint);font-style:italic;white-space:pre-line}.how{margin:22px 0 0;padding:16px 18px;border:1px solid var(--line);border-radius:16px;font-size:16px;color:var(--soft)}.how b{color:var(--ink)}</style></head><body>
+<header><svg viewBox="0 0 96 192" aria-hidden="true"><path fill-rule="evenodd" d="${MARK.spoon}${MARK.heart}"/></svg><h1>${esc(r.name)}</h1>${facts ? `<p>${facts}</p>` : ''}</header><main>
 <p class="how"><b>${from ? `A recipe from ${esc(from)}.` : 'A recipe for you.'}</b> To keep it in your own book: tap the share button, choose <b>Save to Files</b>, then open ${APP}, tap <b>Add</b>, then <b>Open a recipe file</b>.</p>
-<h1>${esc(r.name)}</h1>${facts ? `<p>${facts}</p>` : ''}${r.notes ? `<p class="n">${esc(r.notes)}</p>` : ''}`,
+${r.notes ? `<p class="n">${esc(r.notes)}</p>` : ''}`,
   pick(r.photos),
   `<h2>Ingredients</h2><ul>${r.ingredients.map((i) => `<li>${esc(lineText(scaleLine(i, 1)))}</li>`).join('')}</ul><h2>Steps</h2><ol>${r.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>${r.story || heard.length ? `<h2>The story</h2>${r.story ? `<p class="n">${esc(r.story)}</p>` : ''}` : ''}`,
   ...heard,
   pick(r.cards), pick(cookPics),
-  `<script type="application/json" id="handed-down">${JSON.stringify(data).replace(/</g, '\\u003c')}</script></body></html>`];
+  `</main><script type="application/json" id="handed-down">${JSON.stringify(data).replace(/</g, '\\u003c')}</script></body></html>`];
   return new File(parts, `${safeFileName(r.name)}.html`, { type: 'text/html' });
 }
 
@@ -211,7 +221,10 @@ export async function readFile(file) {
     photoCount: list(raw.photos, 100000).length,
     profile: p ? { name: str(p.name, 60), color: str(p.color, 20), title: str(p.title, 120), dedication: str(p.dedication, 400), cover: cleanPhoto(p.cover) } : null,
     people: list(raw.people, 200).map((x) => str(x, 60).trim()).filter(Boolean),
-    settings: raw.settings && ['normal', 'large', 'xl'].includes(raw.settings.text) ? { text: raw.settings.text, hand: raw.settings.hand === 'left' ? 'left' : 'right' } : null,
+    settings: raw.settings && ['normal', 'large', 'xl'].includes(raw.settings.text) ? {
+      text: raw.settings.text, hand: raw.settings.hand === 'left' ? 'left' : 'right', look: ['light', 'dark'].includes(raw.settings.look) ? raw.settings.look : 'auto',
+      scenes: raw.settings.scenes === 'off' ? 'off' : 'on', list: ['shelf', 'rows'].includes(raw.settings.list) ? raw.settings.list : '',
+    } : null,
     shopping: list(raw.shopping, 1000).map(cleanShop).filter(Boolean), week: list(raw.week, 500).map(cleanWeek).filter(Boolean),
   };
 }

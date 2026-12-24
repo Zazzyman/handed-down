@@ -3,6 +3,7 @@
 Uses only the Python standard library, so there is nothing to install.
 Each Phone has its own browser profile, so two Phones share nothing, like two real ones.
 """
+import atexit
 import base64
 import functools
 import http.server
@@ -34,7 +35,8 @@ class Server:
     """Serves the app under /handed-down/, the way GitHub Pages serves a project."""
 
     def __init__(self, root=ROOT, prefix="/handed-down/"):
-        root = str(root)
+        self.root = str(root)  # change this while it runs to put a different version at the same address
+        home = self
 
         class Handler(http.server.SimpleHTTPRequestHandler):
             extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
@@ -42,7 +44,8 @@ class Server:
 
             def translate_path(self, path):
                 if not path.startswith(prefix):
-                    return os.path.join(root, "does-not-exist")
+                    return os.path.join(home.root, "does-not-exist")
+                self.directory = home.root
                 return super().translate_path("/" + path[len(prefix):])
 
             def log_message(self, *a):
@@ -51,7 +54,7 @@ class Server:
         class Httpd(http.server.ThreadingHTTPServer):
             request_queue_size = 128  # a page asks for many files at once
 
-        self.httpd = Httpd(("127.0.0.1", 0), functools.partial(Handler, directory=root))
+        self.httpd = Httpd(("127.0.0.1", 0), functools.partial(Handler, directory=self.root))
         self.httpd.daemon_threads = True
         self.port = self.httpd.server_address[1]
         self.url = f"http://localhost:{self.port}{prefix}"
@@ -128,7 +131,7 @@ class Phone:
         self.launch()
         Phone.everyone.append(self)
 
-    def launch(self):
+    def launch(self, tries=5):
         exe = next(p for p in CHROMES if os.path.exists(p))
         port_file = pathlib.Path(self.profile) / "DevToolsActivePort"
         port_file.unlink(missing_ok=True)
@@ -137,9 +140,13 @@ class Phone:
              "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--mute-audio", "--hide-scrollbars",
              "--disable-background-networking", "--disable-component-update", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=user-gesture-required", "about:blank"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for _ in range(150):
+        atexit.register(self.proc.kill)  # never leave a browser behind, even if a test falls over
+        for _ in range(900):
             if port_file.exists() and port_file.read_text().count("\n"):
                 break
+            if self.proc.poll() is not None and tries:  # the last one hadn't quite let go of the profile
+                time.sleep(2)
+                return self.launch(tries - 1)
             time.sleep(0.1)
         port = port_file.read_text().split("\n")[0]
         for _ in range(50):
@@ -225,11 +232,12 @@ class Phone:
 
     def tap(self, q, settle=0.12):
         self.wait(f"!!{self.FIND}({json.dumps(q)})", why=f"something to tap: {q}")
-        # Wait for sheets to finish sliding, as a person would.
-        self.js("""Promise.race([new Promise((d) => setTimeout(d, 700)), Promise.all(document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getComputedTiming().endTime < 1000).map((a) => a.finished.catch(() => {})))]).then(() => true)""")
+        # Wait for cutscenes and page turns to finish, and sheets to stop sliding, as a person would.
+        self.wait("!document.querySelector('.scene, dialog.leaving') && !document.documentElement.dataset.turn", why="the cutscene to finish")
+        self.js("""Promise.race([new Promise((d) => setTimeout(d, 4000)), Promise.all(document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getComputedTiming().endTime < 1000).map((a) => a.finished.catch(() => {})))]).then(() => true)""")
         pos = self.js(f"""(async () => {{ const e = {self.FIND}({json.dumps(q)});
           let r = e.getBoundingClientRect();
-          if (r.top < 0 || r.bottom > innerHeight - 90) {{ e.scrollIntoView({{ block: 'center', behavior: 'instant' }}); await new Promise((d) => setTimeout(d, 80)); r = e.getBoundingClientRect(); }}
+          if (r.top < 0 || r.bottom > innerHeight - 90 || r.left < 0 || r.right > innerWidth) {{ e.scrollIntoView({{ block: 'center', behavior: 'instant' }}); await new Promise((d) => setTimeout(d, 80)); r = e.getBoundingClientRect(); }}
           const x = r.left + r.width / 2; let y = r.top + r.height / 2;
           let hit = document.elementFromPoint(x, y);
           if (hit && hit !== e && !e.contains(hit) && !hit.contains(e)) {{ e.scrollIntoView({{ block: 'center', behavior: 'instant' }}); await new Promise((d) => setTimeout(d, 80)); r = e.getBoundingClientRect(); y = r.top + r.height / 2; hit = document.elementFromPoint(x, y); }}
@@ -284,9 +292,14 @@ class Phone:
         except (ConnectionError, OSError):
             pass
         try:
-            self.proc.wait(10)
+            self.proc.wait(40)
         except subprocess.TimeoutExpired:
             self.proc.kill()
+        lock = pathlib.Path(self.profile) / "lockfile"
+        for _ in range(200):
+            if not lock.exists():
+                break
+            time.sleep(0.1)
         if forget and self.own_profile:
             time.sleep(0.3)
             shutil.rmtree(self.profile, ignore_errors=True)

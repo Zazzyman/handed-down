@@ -1,6 +1,7 @@
 // The keepsake: builds a real PDF cookbook on the phone, with a cover, contents and photos.
 import * as db from './db.js';
 import { isHeading, scaleLine } from './amounts.js';
+import { MARK } from './emblems.js';
 import { bookRecipes, factsOf } from './share.js';
 import { byName, colorOf, cooksOf, lovedBy, state } from './store.js';
 import { plural, safeFileName, sayDate } from './util.js';
@@ -96,19 +97,8 @@ class Page {
     const pts = [...Array(10)].map((_, i) => { const a = (Math.PI / 5) * i - Math.PI / 2; const q = i % 2 ? r * 0.42 : r; return `${n(cx + q * Math.cos(a))} ${n(H - (cy + q * Math.sin(a)))} ${i ? 'l' : 'm'}`; });
     this.ops.push(`${c.map(n).join(' ')} ${on ? 'rg' : 'RG'} 0.6 w ${pts.join(' ')} h ${on ? 'f' : 'S'}`);
   }
-  gingham(x, y, w, h, cell, color) {
-    this.rect(x, y, w, h, [1, 1, 1]);
-    const half = mix(color, 0.5);
-    const cols = Math.ceil(w / cell);
-    const rows = Math.ceil(h / cell);
-    const clipW = (i) => Math.min(cell, w - i * cell);
-    const clipH = (j) => Math.min(cell, h - j * cell);
-    for (let i = 0; i < cols; i += 2) this.rect(x + i * cell, y, clipW(i), h, half);
-    for (let j = 0; j < rows; j += 2) {
-      this.rect(x, y + j * cell, w, clipH(j), half);
-      for (let i = 0; i < cols; i += 2) this.rect(x + i * cell, y + j * cell, clipW(i), clipH(j), color);
-    }
-  }
+  /** The band of cover color along the top of every page. */
+  band(color, dark) { this.rect(0, 0, W, 8, color); this.rect(0, 8, W, 1.2, mix(dark, 0.55)); }
 }
 
 class Book {
@@ -195,7 +185,7 @@ export async function makeCookbook({ withCooks = true, onProgress = () => {} } =
   if (rest.length) sections.push({ name: sections.length ? 'More recipes' : 'Recipes', recipes: rest });
 
   const cover = new Page();
-  await drawCover(book, cover, { title, me, color, dark, count: recipes.length });
+  await drawCover(book, cover, { title, me, count: recipes.length });
 
   const body = [];
   const marks = [];
@@ -232,39 +222,92 @@ export async function makeCookbook({ withCooks = true, onProgress = () => {} } =
   return { file: new File([blob], `${safeFileName(title)}.pdf`, { type: 'application/pdf' }), pages: pages.length, recipes: recipes.length };
 }
 
-async function drawCover(book, page, { title, me, color, dark, count }) {
-  page.rect(0, 0, W, H, color);
-  page.rect(0, 0, 26, H, dark);
-  page.gingham(26, H - 132, W - 26, 132, 22, color);
-  page.rect(26, H - 136, W - 26, 4, dark);
-  const mid = (W + 26) / 2;
-  const at = (s, y, f, size, c, paper) => book.text(page, s, mid - measure(tidy(s), f, size) / 2, y, f, size, c, paper);
+/** The cover as one picture: book cloth, the spine, a foil frame and the spoon. */
+async function clothCover(color, markAt) {
+  const k = 2;
+  const c = canvas();
+  c.width = W * k;
+  c.height = H * k;
+  const g = c.getContext('2d');
+  g.scale(k, k);
+  g.fillStyle = color.cloth;
+  g.fillRect(0, 0, W, H);
+  try {
+    const weave = new Image();
+    weave.src = 'css/cloth.png';
+    await weave.decode();
+    const tile = 168;
+    for (let x = 0; x < W; x += tile) for (let y = 0; y < H; y += tile) g.drawImage(weave, x, y, tile, tile);
+  } catch { /* a plain cover is fine too */ }
+  const wash = (x0, y0, x1, y1, stops, x, w) => {
+    const l = g.createLinearGradient(x0, y0, x1, y1);
+    for (const [at, v] of stops) l.addColorStop(at, v);
+    g.fillStyle = l;
+    g.fillRect(x, 0, w, H);
+  };
+  wash(0, 0, W, H, [[0, 'rgba(255,255,255,.13)'], [0.45, 'rgba(255,255,255,0)'], [1, 'rgba(0,0,0,.22)']], 0, W);
+  wash(0, 0, 44, 0, [[0, 'rgba(0,0,0,.3)'], [0.3, 'rgba(255,255,255,.09)'], [0.62, 'rgba(0,0,0,.08)'], [0.8, 'rgba(0,0,0,.4)'], [0.9, 'rgba(255,255,255,.12)'], [1, 'rgba(255,255,255,0)']], 0, 44);
+  const [light, mid, deep] = color.foil;
+  const foil = (x0, y0, x1, y1) => {
+    const l = g.createLinearGradient(x0, y0, x1, y1);
+    for (const [at, v] of [[0, mid], [0.32, light], [0.55, mid], [0.82, deep], [1, mid]]) l.addColorStop(at, v);
+    return l;
+  };
+  g.strokeStyle = foil(60, 28, W - 28, H - 28);
+  g.lineWidth = 1.8;
+  g.strokeRect(68, 32, W - 100, H - 64);
+  g.lineWidth = 0.7;
+  g.strokeRect(74, 38, W - 112, H - 76);
+  if (markAt) {
+    const [x, y, h] = markAt;
+    const z = h / 192;
+    g.translate(x - 48 * z, y);
+    g.scale(z, z);
+    g.fillStyle = foil(0, 0, 96, 192);
+    g.fill(new Path2D(`${MARK.spoon}${MARK.heart}`), 'evenodd');
+  }
+  const bin = atob(c.toDataURL('image/jpeg', 0.86).split(',')[1]);
+  return { w: c.width, h: c.height, data: Uint8Array.from(bin, (q) => q.charCodeAt(0)), gray: false };
+}
+
+async function drawCover(book, page, { title, me, count }) {
+  const color = colorOf(me.color);
+  const foil = rgb(color.foil[0]);
+  const pale = rgb(color.foil[1]);
+  const cloth = rgb(color.cloth);
+  const mid = (W + 36) / 2;
+  const room = W - 190;
+  const at = (s, y, f, size, c) => book.text(page, s, mid - measure(tidy(s), f, size) / 2, y, f, size, c, cloth);
   const img = me.cover ? await book.image(me.cover) : null;
-  const plateW = 400;
-  let size = 42;
-  let lines = wrap([{ t: title, f: 'B' }], size, plateW - 60);
-  while (lines.length > 3 && size > 24) { size -= 3; lines = wrap([{ t: title, f: 'B' }], size, plateW - 60); }
-  const words = me.dedication ? wrap([{ t: me.dedication, f: 'I' }], 15, plateW - 80).slice(0, 5) : [];
-  const plateH = 78 + lines.length * size * 1.14 + (me.title && me.name ? 26 : 0) + (words.length ? 14 + words.length * 20 : 0);
-  let top = 150;
+  let size = 46;
+  let lines = wrap([{ t: title, f: 'B' }], size, room);
+  while (lines.length > 3 && size > 24) { size -= 3; lines = wrap([{ t: title, f: 'B' }], size, room); }
+  const words = me.dedication ? wrap([{ t: me.dedication, f: 'I' }], 15.5, room - 30).slice(0, 5) : [];
+  const wordsH = lines.length * size * 1.16 + (me.title && me.name ? 28 : 0) + (words.length ? 26 + words.length * 21 : 0);
+  // The picture or the spoon, then the words, sit together a little above the middle.
+  const box = 270;
+  const k = img ? Math.min(room / img.w, box / img.h) : 0;
+  const artH = img ? img.h * k + 16 : 150;
+  const gap = img ? 26 : 34;
+  const top = Math.max(66, (H - 60 - artH - gap - wordsH) * 0.44);
+  book.images.set('cover-cloth', await clothCover(color, img ? null : [mid, top, artH]));
+  book.place(page, 'cover-cloth', 0, 0, W, H);
   if (img) {
-    const box = 236;
-    const k = Math.min((plateW - 40) / img.w, box / img.h);
     const w = img.w * k;
     const h = img.h * k;
-    page.rect(mid - w / 2 - 9, 72, w + 18, h + 18, [1, 1, 1]);
-    book.place(page, me.cover.id, mid - w / 2, 81, w, h);
-    top = 72 + h + 18 + 30;
+    page.rect(mid - w / 2 - 8, top, w + 16, h + 16, [1, 1, 1]);
+    book.place(page, me.cover.id, mid - w / 2, top + 8, w, h);
+    page.frame(mid - w / 2 - 12, top - 4, w + 24, h + 24, pale, 0.8);
   }
-  const x = mid - plateW / 2;
-  page.rect(x, top, plateW, plateH, [1, 1, 1]);
-  page.frame(x + 8, top + 8, plateW - 16, plateH - 16, color, 1.6);
-  page.frame(x + 12, top + 12, plateW - 24, plateH - 24, color, 0.6);
-  let y = top + 34 + size * 0.86;
-  for (const l of lines) { at(l.map((p) => p.t).join(''), y, 'B', size, dark); y += size * 1.14; }
-  if (me.title && me.name) { at(`Recipes kept by ${me.name}`, y - 4, 'I', 15, SOFT); y += 26; }
-  if (words.length) { y += 6; for (const l of words) { at(l.map((p) => p.t).join(''), y, 'I', 15, INK); y += 20; } }
-  at(`${plural(count, 'recipe')}, ${new Date().getFullYear()}`, H - 156, 'I', 15, [1, 1, 1], color);
+  let y = top + artH + gap + size * 0.8;
+  for (const l of lines) { at(l.map((p) => p.t).join(''), y, 'B', size, foil); y += size * 1.16; }
+  if (me.title && me.name) { at(`Recipes kept by ${me.name}`, y - 6, 'I', 16, pale); y += 28; }
+  if (words.length) {
+    page.line(mid - 22, y - 8, mid + 22, pale, 0.8);
+    y += 18;
+    for (const l of words) { at(l.map((p) => p.t).join(''), y, 'I', 15.5, foil); y += 21; }
+  }
+  at(`${plural(count, 'recipe')}, ${new Date().getFullYear()}`, H - 60, 'I', 14, pale);
 }
 
 function drawContents(book, sections, marks, { color, dark }) {
@@ -272,7 +315,7 @@ function drawContents(book, sections, marks, { color, dark }) {
   const links = [];
   let page;
   let y;
-  const fresh = () => { page = new Page(); page.gingham(0, 0, W, 16, 8, color); pages.push(page); y = 78; };
+  const fresh = () => { page = new Page(); page.band(color, dark); pages.push(page); y = 78; };
   fresh();
   book.text(page, 'Contents', M, y, 'B', 30, dark);
   y += 40;
@@ -298,7 +341,7 @@ async function drawRecipe(book, r, section, { color, dark, withCooks }) {
   const pageAt = (i) => {
     while (pages.length <= i) {
       const p = new Page();
-      p.gingham(0, 0, W, 16, 8, color);
+      p.band(color, dark);
       if (pages.length) book.text(p, `${r.name}, continued`.slice(0, 90), M, 46, 'I', 11, SOFT);
       pages.push(p);
     }

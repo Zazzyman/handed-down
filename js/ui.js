@@ -1,4 +1,5 @@
 // Shared pieces of the interface: sheets, messages, stars, pickers and getting around.
+import { canMove } from './look.js';
 import { fill, h, icon, put } from './util.js';
 import { picture } from './photos.js';
 
@@ -42,16 +43,43 @@ export const bottomBar = (...kids) => h('div', { class: 'bar' }, kids);
 export const backButton = (fallback = '', onclick = null) => h('button', { type: 'button', class: 'bar-btn', onclick: onclick || (() => back(fallback)) }, icon('back'), h('span', null, 'Back'));
 
 // ---------- sheets ----------
-export function closeSheets() { for (const d of document.querySelectorAll('dialog.sheet[open]')) d.close(); }
+/** Close it now, and let it slide away behind whatever comes next. */
+function dismiss(el) {
+  if (!el.open) return;
+  if (canMove()) { el.classList.add('leaving'); setTimeout(() => el.remove(), 260); }
+  el.close();
+}
+export function closeSheets() { for (const d of document.querySelectorAll('dialog.sheet[open]')) dismiss(d); }
+
+/** The little handle at the top can be pulled down to close. */
+function pullable(el, grab) {
+  let from = null;
+  let y = 0;
+  const move = (e) => { if (from === null) return; y = Math.max(0, e.clientY - from); el.style.setProperty('--drag', `${y}px`); el.style.setProperty('transform', `translateY(${y}px)`); };
+  const drop = () => {
+    if (from === null) return;
+    from = null;
+    if (y > 80) { el.style.removeProperty('transform'); dismiss(el); return; }
+    el.animate([{ transform: `translateY(${y}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.3, 1.35, .5, 1)' });
+    el.style.removeProperty('transform');
+    el.style.removeProperty('--drag');
+  };
+  grab.addEventListener('pointerdown', (e) => { from = e.clientY; y = 0; try { grab.setPointerCapture(e.pointerId); } catch { /* fine */ } });
+  grab.addEventListener('pointermove', move);
+  grab.addEventListener('pointerup', drop);
+  grab.addEventListener('pointercancel', drop);
+}
 
 /** A panel that slides up from the bottom. Resolves when it closes. */
 export function sheet(title, content, { cls = '', closeLabel = 'Close', onclose = () => {} } = {}) {
   const head = title ? h('h2', { class: 'sheet-title', tabindex: '-1' }, title) : null;
   const body = h('div', { class: 'sheet-body' }, head, content);
-  const el = h('dialog', { class: `sheet ${cls}`.trim(), 'aria-label': title || 'Panel' }, body);
-  const close = () => { if (el.open) el.close(); };
+  const grab = closeLabel ? h('div', { class: 'grab', 'aria-hidden': 'true' }) : null;
+  const el = h('dialog', { class: `sheet ${cls}`.trim(), 'aria-label': title || 'Panel' }, grab, body);
+  const close = () => dismiss(el);
+  if (grab) { pullable(el, grab); el.addEventListener('cancel', (e) => { e.preventDefault(); close(); }); }
   if (closeLabel) put(el, h('div', { class: 'sheet-foot' }, button(closeLabel, close, { cls: 'plain' })));
-  el.addEventListener('close', () => { el.remove(); onclose(); });
+  el.addEventListener('close', () => { if (!el.classList.contains('leaving')) el.remove(); onclose(); });
   el.addEventListener('click', (e) => { if (e.target === el) close(); });
   document.body.append(el);
   el.showModal();
@@ -104,13 +132,20 @@ export function stars(value, { small = false } = {}) {
 }
 export function starPicker(name, value, onpick) {
   const el = h('div', { class: 'star-pick', role: 'radiogroup', 'aria-label': `${name}'s rating` });
-  const draw = () => fill(el, [1, 2, 3, 4, 5].map((i) => h('button', {
+  const draw = (fresh = false) => fill(el, [1, 2, 3, 4, 5].map((i) => h('button', {
     type: 'button', role: 'radio', 'aria-checked': String(i === value), 'aria-label': `${name}: ${i} ${i === 1 ? 'star' : 'stars'}`,
-    onclick: () => { value = value === i ? 0 : i; onpick(value); draw(); },
-  }, icon('star', i <= value ? 'on' : ''))));
+    vars: { '--i': i }, onclick: () => { value = value === i ? 0 : i; onpick(value); draw(true); },
+  }, icon('star', i <= value ? `on ${fresh ? 'pop' : ''}` : ''))), fresh && value === 5 && canMove() ? sparks(14, 34, 84) : null);
   draw();
   return el;
 }
+
+/** A burst of foil flecks. */
+export const sparks = (n, near, far) => Array.from({ length: n }, (_, i) => {
+  const a = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+  const d = near + Math.random() * (far - near);
+  return h('i', { class: 'fleck', 'aria-hidden': 'true', vars: { '--x': `${Math.cos(a) * d}px`, '--y': `${Math.sin(a) * d}px`, '--r': `${Math.random() * 500 - 250}deg`, '--s': 0.5 + Math.random() } });
+});
 
 // ---------- pictures ----------
 export function filePicker({ accept = null, multiple = false, id = null, onpick }) {
@@ -136,16 +171,16 @@ export function autoGrow(el) {
 }
 
 /** Prepare a file first, then offer the button. Phones only open the share sheet straight from a tap. */
-export function prepareFile({ title, intro, busy, make, ready, buttonLabel, onsent }) {
+export function prepareFile({ title, intro, busy, make, ready, buttonLabel, onsent, art = null }) {
   const bar = h('div', { class: 'progress' }, h('i'));
   const status = h('p', { class: 'quiet', role: 'status' }, busy);
-  const area = h('div', { class: 'stack' }, status, bar);
+  const area = h('div', { class: 'stack' }, art, status, bar);
   const s = sheet(title, [intro, area]);
   const progress = (v) => bar.firstChild.style.setProperty('width', `${Math.round(v * 100)}%`);
   const run = async () => {
     try {
       const made = await make(progress);
-      if (!s.el.isConnected) return;
+      if (!s.el.open) return;
       const { send } = await import('./share.js');
       const b = button(buttonLabel, async () => {
         b.disabled = true;

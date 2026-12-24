@@ -88,7 +88,7 @@ function recordSheet(recipe, onkeep) {
       const secs = Math.max(1, Math.round((Date.now() - began) / 1000));
       const type = soundType(mine.mimeType || (bits[0] && bits[0].type)) || 'audio/mp4';
       letGo();
-      if (!s.el.isConnected) return;
+      if (!s.el.open) return;
       if (!bits.length) { wrong = true; idle(); return; }
       review(new Blob(bits, { type }), type, secs);
     };

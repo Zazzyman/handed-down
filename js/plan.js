@@ -59,9 +59,9 @@ function weekView() {
   const planned = days.flatMap((d) => plannedFor(d.iso)).filter((w) => w.recipeId);
   return [
     h('h1', null, 'This week'),
-    h('div', { class: 'week' }, days.map((d) => h('section', { class: 'day' },
-      h('div', { class: 'day-name' }, h('h2', null, d.name), h('span', { class: 'quiet' }, shortDate(d.iso))),
-      h('div', { class: 'day-items' }, plannedFor(d.iso).map((w) => h('div', { class: 'planned' },
+    h('div', { class: 'week' }, days.map((d, i) => h('section', { class: `day ${i ? '' : 'now'} ${plannedFor(d.iso).length ? 'has' : ''}`.trim() },
+      h('div', { class: 'day-name', 'aria-hidden': 'true' }, h('b', null, String(+d.iso.slice(8))), h('span', { class: 'quiet' }, new Date(`${d.iso}T12:00`).toLocaleDateString(undefined, { month: 'short' }))),
+      h('div', { class: 'day-items' }, h('h2', null, d.name), plannedFor(d.iso).map((w) => h('div', { class: 'planned' },
         w.recipeId ? h('button', { type: 'button', class: 'planned-name', onclick: () => openPlanned(w) }, titleOf(w)) : h('span', { class: 'planned-name' }, w.text),
         iconButton(`Change ${titleOf(w)}`, 'dots', () => menu(titleOf(w), [
           w.recipeId && ['Cook it now', 'pot', () => openPlanned(w, 'cook')],

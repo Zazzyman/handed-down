@@ -1,14 +1,16 @@
 // The recipe list, search, and one recipe's page.
 import { isHeading, scaleLine } from './amounts.js';
-import { picture } from './photos.js';
+import { emblemFor, mark } from './emblems.js';
+import { coverTitle, titleSize } from './look.js';
+import { picture, sharpPicture } from './photos.js';
 import { factsOf, recipeFile } from './share.js';
-import { backupDue, cooksOf, deleteCook, deleteRecipe, lovedBy, recipesSorted, saveDraft, search, shortlist, snoozeBackup, state } from './store.js';
+import { backupDue, cooksOf, deleteCook, deleteRecipe, lovedBy, recipesSorted, saveBook, saveDraft, search, shortlist, snoozeBackup, state } from './store.js';
 import { back, backButton, bottomBar, button, go, menu, prepareFile, sheet, refresh, sayError, ask, stars, toast, viewPicture } from './ui.js';
 import { cookSession, forgetCooking } from './cook.js';
 import { openCopy, openEditor } from './edit.js';
 import { listSheet, planRecipe, tonight } from './plan.js';
 import { storyPart } from './voice.js';
-import { APP, fill, h, icon, isInstalled, isIOS, isoDate, plural, sayBytes, sayDate, sayMinutes } from './util.js';
+import { fill, h, icon, isInstalled, isIOS, isoDate, plural, sayBytes, sayDate, sayMinutes } from './util.js';
 
 let group = null;
 let query = '';
@@ -16,24 +18,21 @@ const scales = new Map(); // recipe id -> how much bigger or smaller she is maki
 export const factorOf = (id) => scales.get(id) || 1;
 export const setFactor = (id, f) => { if (f === 1) scales.delete(id); else scales.set(id, f); };
 
-export const bookTitle = () => {
-  const p = state.profile;
-  if (!p) return APP;
-  return (p.title || '').trim() || `${p.name}’s Cookbook`;
-};
+export const bookTitle = coverTitle;
 
 // ---------- the list ----------
-export function thumb(r) {
+/** Her photo, or a drawing stamped on book cloth. */
+export function thumb(r, big = false) {
   const p = r.photos[0] || r.cards[0];
-  return h('span', { class: `thumb ${p ? '' : 'plain'}`.trim() }, p ? picture(p, { small: true }) : h('i', { 'aria-hidden': 'true' }, (r.name.match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase()));
+  return h('span', { class: `thumb ${p ? '' : 'cloth'}`.trim() }, p ? (big ? sharpPicture : picture)(p, { small: true }) : emblemFor(r.name, 'stamped'));
 }
-export function recipeRow(r, note = null) {
+export function recipeRow(r, note = null, big = false) {
   const love = lovedBy(r.id);
   const time = (r.prepMin || 0) + (r.cookMin || 0);
   const typeUp = r.cards.length && !r.ingredients.length;
   const bits = [typeUp ? 'Card to type up' : '', time ? sayMinutes(time) : '', r.servings ? factsOf({ servings: r.servings, yieldUnit: r.yieldUnit })[0] : ''].filter(Boolean).join(' · ');
   return h('li', null, h('a', { class: 'row', href: `#/recipe/${r.id}`, onclick: (e) => { e.preventDefault(); go(`recipe/${r.id}`); } },
-    thumb(r),
+    thumb(r, big),
     h('span', { class: 'row-text' },
       h('b', null, r.name),
       note || (bits && h('span', { class: 'quiet' }, bits)),
@@ -66,6 +65,14 @@ function notices() {
   return out;
 }
 
+/** Pictures or rows. Until she picks one, big words get rows, because long names need the width. */
+const asShelf = () => (state.settings.list || (state.settings.text === 'normal' ? 'shelf' : 'rows')) === 'shelf';
+function switchView() {
+  state.settings = { ...state.settings, list: asShelf() ? 'rows' : 'shelf' };
+  refresh();
+  saveBook().catch((e) => sayError(e));
+}
+
 export function homeScreen() {
   if (group && !state.groups.some((g) => g.id === group)) group = null;
   const list = recipesSorted(group);
@@ -74,12 +81,15 @@ export function homeScreen() {
     ? h('p', { class: 'empty' }, `Nothing in ${state.groups.find((g) => g.id === group).name} yet. Edit a recipe to put it here.`)
     : h('div', { class: 'empty' }, h('p', null, 'Your book is empty. The first recipe goes here.'), button('Add a recipe', () => go('add'), { cls: 'primary', ic: 'plus' }));
   return {
-    tab: '', cls: 'home',
+    tab: '', cls: 'home', bar: 'cloth',
     main: [
-      h('header', { class: 'cover' }, h('h1', null, bookTitle())),
-      tonight(),
-      notices(),
-      list.length ? h('ul', { class: 'rows' }, list.map((r) => recipeRow(r))) : empty,
+      h('header', { class: 'cover endpaper', vars: { '--title-size': titleSize(bookTitle()) } }, mark(), h('h1', { class: 'foil' }, bookTitle())),
+      h('div', { class: 'leaf' },
+        tonight(),
+        notices(),
+        list.length ? h('div', { class: 'list-top' }, h('h2', null, group ? state.groups.find((g) => g.id === group).name : 'Recipes', h('span', { class: 'count' }, String(list.length))),
+          h('button', { type: 'button', class: 'icon-btn', 'aria-label': asShelf() ? 'Show as a list' : 'Show as pictures', onclick: switchView }, icon(asShelf() ? 'list' : 'tiles'))) : null,
+        list.length ? h('ul', { class: `rows ${asShelf() ? 'shelf' : ''}`.trim() }, list.map((r) => recipeRow(r, null, asShelf()))) : empty),
     ],
     dock: h('div', { class: 'groups', role: 'group', 'aria-label': 'Groups' }, h('button', { type: 'button', class: 'tab find', 'aria-label': 'Search', onclick: () => go('search') }, icon('search'), 'Search'), chip(null, 'All'), state.groups.map((g) => chip(g.id, g.name)),
       h('button', { type: 'button', class: 'tab edit', 'aria-label': 'Rename or add groups', onclick: () => go('more/groups') }, icon('pencil'))),
@@ -121,7 +131,7 @@ export function searchScreen() {
   };
   const input = h('input', { type: 'search', class: 'field', id: 'q', placeholder: 'Name or ingredient', 'aria-label': 'Search by name or ingredient', value: query, autocomplete: 'off', autocapitalize: 'off', enterkeyhint: 'search', oninput: () => { query = input.value; show(); }, onkeydown: (e) => { if (e.key === 'Enter') input.blur(); } });
   show();
-  return { tab: '', cls: 'search', main: [h('div', { class: 'search-top' }, input), results], after: () => { if (!query && !quick) input.focus(); } };
+  return { tab: '', cls: 'search', main: [h('div', { class: 'search-top' }, icon('search'), input), results], after: () => { if (!query && !quick) input.focus(); } };
 }
 
 // ---------- one recipe ----------
@@ -174,15 +184,19 @@ export function recipeScreen(id) {
   const love = lovedBy(id);
   const cooks = cooksOf(id);
   const names = r.groups.map((g) => (state.groups.find((x) => x.id === g) || {}).name).filter(Boolean);
-  const facts = [...factsOf(r), ...names];
+  const stats = [['Prep', sayMinutes(r.prepMin)], ['Cook', sayMinutes(r.cookMin)], r.servings ? (r.yieldUnit ? ['Makes', `${r.servings} ${r.yieldUnit}`] : ['Serves', String(r.servings)]) : null].filter((x) => x && x[1]);
+  const about = [r.from ? `From ${r.from}` : '', names.join(', ')].filter(Boolean).join(' · ');
+  const dots = r.photos.length > 1 ? h('div', { class: 'dots', 'aria-hidden': 'true' }, r.photos.map((_, i) => h('i', { class: i ? '' : 'on' }))) : null;
+  const flip = (e) => { const i = Math.round(e.target.scrollLeft / e.target.clientWidth); [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i)); };
   return {
-    cls: 'recipe',
+    cls: 'recipe', bar: r.photos.length ? 'page' : 'cloth',
     main: [
-      r.photos.length ? h('div', { class: `photos ${r.photos.length > 1 ? 'many' : ''}`.trim() }, r.photos.map((p, i) => h('button', { type: 'button', 'aria-label': `Photo ${i + 1} of ${r.name}`, onclick: () => viewPicture(p, r.name) }, picture(p, { alt: r.name })))) : h('div', { class: 'photos none', 'aria-hidden': 'true' }),
-      h('article', { class: 'card' },
+      r.photos.length ? h('div', { class: `photos ${dots ? 'many' : ''}`.trim(), onscroll: dots && flip }, r.photos.map((p, i) => h('button', { type: 'button', 'aria-label': `Photo ${i + 1} of ${r.name}`, onclick: () => viewPicture(p, r.name) }, picture(p, { alt: r.name })))) : h('div', { class: 'photos none cloth', 'aria-hidden': 'true' }, emblemFor(r.name, 'stamped')),
+      h('div', { class: 'leaf' }, dots, h('article', { class: 'card' },
         h('h1', null, r.name),
-        facts.length || r.from ? h('p', { class: 'facts' }, facts.join(' · '), r.from ? h('span', null, `From ${r.from}`) : null) : null,
+        about ? h('p', { class: 'facts' }, about) : null,
         love.times ? h('p', { class: 'love' }, love.votes ? stars(love.avg) : null, h('span', null, `Made ${love.times === 1 ? 'once' : love.times === 2 ? 'twice' : `${love.times} times`}`)) : null,
+        stats.length ? h('dl', { class: 'stats' }, stats.map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))) : null,
         r.notes ? h('p', { class: 'note' }, r.notes) : null,
         live,
         r.steps.length ? [h('h2', null, 'Steps'), h('ol', { class: 'steps' }, r.steps.map((s) => (isHeading(s) ? h('li', { class: 'sub' }, s.replace(/:\s*$/, '')) : h('li', null, h('b', { 'aria-hidden': 'true' }, String(++n)), h('span', null, s)))))] : null,
@@ -192,11 +206,11 @@ export function recipeScreen(id) {
         button(r.story || (r.voices || []).length ? 'Change the story' : 'Add the story behind it', () => go(`story/${id}`), { cls: 'wide', ic: 'mic' }),
         h('h2', null, 'How it turned out'),
         cooks.length ? h('ul', { class: 'cooks' }, cooks.map((c) => cookEntry(c, r))) : h('p', { class: 'quiet' }, 'Nothing saved yet. After you make it, keep the date, a photo and everyone’s stars here.'),
-        button('Save how it turned out', () => go(`cooked/${id}`), { cls: 'wide', ic: 'heart' })),
+        button('Save how it turned out', () => go(`cooked/${id}`), { cls: 'wide', ic: 'heart' }))),
     ],
     dock: bottomBar(backButton(),
       button(r.steps.length || r.ingredients.length ? 'Cook' : 'Type it in', () => (r.steps.length || r.ingredients.length ? go(`cook/${id}`) : openEditor(r)), { cls: 'primary grow', ic: r.steps.length || r.ingredients.length ? 'pot' : 'pencil' }),
-      h('button', { type: 'button', class: 'bar-btn', onclick: () => shareRecipe(r) }, icon('share'), h('span', null, 'Share')),
+      h('button', { type: 'button', class: 'bar-btn extra', onclick: () => shareRecipe(r) }, icon('share'), h('span', null, 'Share')),
       h('button', { type: 'button', class: 'bar-btn', onclick: () => recipeMenu(r) }, icon('dots'), h('span', null, 'More'))),
   };
 }

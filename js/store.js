@@ -3,13 +3,16 @@ import * as db from './db.js';
 import { stem } from './steps.js';
 import { fold, uid } from './util.js';
 
+// hex: buttons. dark: words on white. cloth: the woven cover. foil: what's stamped on it (light, middle, deep). lit: words on black, for dark mode.
 export const COLORS = [
-  { id: 'tomato', name: 'Tomato', hex: '#b3372b', rgb: '179 55 43', dark: '#8c271e', tint: '#fbeeeb' },
-  { id: 'pumpkin', name: 'Pumpkin', hex: '#b4530f', rgb: '180 83 15', dark: '#8b3f0a', tint: '#fbf0e6' },
-  { id: 'basil', name: 'Basil', hex: '#47703f', rgb: '71 112 63', dark: '#33542d', tint: '#eef4ec' },
-  { id: 'enamel', name: 'Enamel', hex: '#1f6f78', rgb: '31 111 120', dark: '#15535a', tint: '#e8f3f4' },
-  { id: 'blueberry', name: 'Blueberry', hex: '#3b5690', rgb: '59 86 144', dark: '#2b4070', tint: '#edf1f9' },
-  { id: 'plum', name: 'Plum', hex: '#84405f', rgb: '132 64 95', dark: '#642e47', tint: '#f8eef3' },
+  { id: 'tomato', name: 'Tomato', hex: '#a8281f', rgb: '168 40 31', dark: '#7f1c15', cloth: '#8e1f19', foil: ['#fdf1d6', '#eccf9c', '#c39a5c'], lit: '#f39a8d' },
+  { id: 'pumpkin', name: 'Pumpkin', hex: '#a94d0c', rgb: '169 77 12', dark: '#823a07', cloth: '#97430a', foil: ['#fff6e2', '#f6dfb6', '#d3ab71'], lit: '#f2a768' },
+  { id: 'basil', name: 'Basil', hex: '#2f6248', rgb: '47 98 72', dark: '#224935', cloth: '#234a37', foil: ['#fbf3d3', '#e4cf97', '#b2985a'], lit: '#93cdae' },
+  { id: 'enamel', name: 'Enamel', hex: '#1b6673', rgb: '27 102 115', dark: '#124c56', cloth: '#134c56', foil: ['#ffffff', '#d9e2e0', '#9fb0ae'], lit: '#7fcad6' },
+  { id: 'blueberry', name: 'Blueberry', hex: '#2f4c8c', rgb: '47 76 140', dark: '#23396b', cloth: '#213868', foil: ['#ffffff', '#d7dfec', '#9aa9c2'], lit: '#a3bbf0' },
+  { id: 'plum', name: 'Plum', hex: '#77365d', rgb: '119 54 93', dark: '#582643', cloth: '#562642', foil: ['#fff0ea', '#efcdc0', '#c4917f'], lit: '#e3a3c4' },
+  { id: 'cocoa', name: 'Cocoa', hex: '#70442f', rgb: '112 68 47', dark: '#523122', cloth: '#4a2b20', foil: ['#fdeadd', '#e9c5a9', '#bb8d6c'], lit: '#e0b295' },
+  { id: 'iron', name: 'Cast iron', hex: '#3b3b40', rgb: '59 59 64', dark: '#2a2a2e', cloth: '#232326', foil: ['#fbd9c0', '#dfa680', '#a96f4a'], lit: '#d9d5d1' },
 ];
 export const colorOf = (id) => COLORS.find((c) => c.id === id) || COLORS[0];
 
@@ -17,7 +20,7 @@ const DEFAULTS = () => ({
   profile: null, // { name, color, title, dedication, cover }
   groups: [{ id: 'dinners', name: 'Dinners' }, { id: 'baking', name: 'Baking' }, { id: 'holidays', name: 'Holidays' }],
   people: [],
-  settings: { text: 'normal', hand: 'right' },
+  settings: { text: 'normal', hand: 'right', look: 'auto', scenes: 'on', list: '' }, // list: '' picks pictures or rows from the text size
   shopping: [], // { id, key, name, lines, recipes, done }
   week: [], // { id, date, recipeId, factor, text }
   backup: { last: 0, snooze: 0, changes: 0 },

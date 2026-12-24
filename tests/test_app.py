@@ -644,6 +644,36 @@ def extras(p):
     return url
 
 
+def looks(p):
+    print("Light or dark, pictures or a list, and the cutscenes")
+    playing = "!!document.querySelector('.scene')"
+    p.tap(".tabs button:nth-child(5)")
+    p.tap("text=Light or dark"); p.tap("text=Always dark")
+    check(p.js("document.documentElement.dataset.theme") == "dark", "dark when she asks for it")
+    p.tap(".tabs button:nth-child(1)")
+    p.tap("[aria-label='Show as a list']"); p.see("Vanilla Sugar Cookies")
+    check(p.js("!document.querySelector('.rows.shelf')"), "recipes as a list")
+    p.tap("[aria-label='Show as pictures']"); check(p.js("!!document.querySelector('.rows.shelf')"), "and as pictures again"); p.tap("[aria-label='Show as a list']")
+
+    p.js("localStorage.removeItem('handed-down:opened')")
+    p.reload()
+    check(p.wait(playing, 3, "the opening") and p.js("document.documentElement.dataset.opening") == "full", "the book opens the first time each day")
+    check(p.js("document.documentElement.dataset.theme") == "dark", "dark from the first moment")
+    p.wait(f"!({playing})", 12, "the opening to finish"); p.see("Vanilla Sugar Cookies")
+    p.js("localStorage.removeItem('handed-down:opened')")
+    p.reload(); p.wait(playing, 3); start = time.time(); p.touch(180, 300); p.wait(f"!({playing})", 6, "a tap to skip it")
+    print(f"   skipped in {time.time() - start:.1f}s")
+    check(p.js("location.hash") in ("", "#/"), "skipping doesn't open whatever is underneath", p.js("location.hash"))
+    p.send("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
+    p.reload(); check(not p.js(playing), "no cutscene for a phone set to reduce motion"); p.see("Vanilla Sugar Cookies")
+    p.send("Emulation.setEmulatedMedia", features=[])
+    p.tap(".tabs button:nth-child(5)"); p.tap("text=Cutscenes"); p.see("Cutscenes are off")
+    p.js("localStorage.removeItem('handed-down:opened')")
+    p.reload(); check(not p.js(playing), "no cutscene when she has turned them off"); p.see("Cutscenes")
+    p.tap(".tabs button:nth-child(1)"); p.see("Vanilla Sugar Cookies")
+    check(p.wait("!document.documentElement.dataset.turn", 5), "nothing is left half turned")
+
+
 def unwrap(srv, url):
     g = Phone("june-browser", ios=True)
     g.open(url)
@@ -912,6 +942,7 @@ def main():
         cooking(p)
         turned_out(p, pics)
         unwrap(srv, extras(p))
+        looks(p)
         q = sharing(p, srv, pics)
         check(not p.errors, "no errors on Ruby's phone", str(p.errors))
         check(not [u for u in p.requests + q.requests if not u.startswith((srv.url, "blob:", "data:", "about:"))], "nothing is ever sent to another website", str([u for u in p.requests if not u.startswith(srv.url)][:5]))

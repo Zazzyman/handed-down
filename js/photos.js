@@ -80,4 +80,19 @@ export function picture(photo, { small = false, alt = '', cls = '' } = {}) {
   urlFor(photo.id, small).then((u) => { if (u) img.src = u; else img.classList.add('gone'); }).catch(() => img.classList.add('gone'));
   return img;
 }
+
+/** For the big tiles: starts with the little copy and swaps in the full photo only while it's on screen, so a long book stays quick. */
+const watched = new WeakMap();
+const seen = 'IntersectionObserver' in window ? new IntersectionObserver((all) => {
+  for (const { target, isIntersecting } of all) {
+    const photo = watched.get(target);
+    if (!target.isConnected) { seen.unobserve(target); continue; }
+    urlFor(photo.id, !isIntersecting).then((u) => { if (u && target.src !== u) target.src = u; }).catch(() => {});
+  }
+}, { rootMargin: '160px' }) : null;
+export function sharpPicture(photo, opts = {}) {
+  const img = picture(photo, { ...opts, small: true });
+  if (seen) { watched.set(img, photo); requestAnimationFrame(() => seen.observe(img)); }
+  return img;
+}
 export const forgetUrls = () => { for (const u of cache.values()) URL.revokeObjectURL(u); cache.clear(); };

@@ -110,7 +110,7 @@ function chime(at) {
 }
 function beep() {
   if (audio && audio.state === 'running') chime(audio.currentTime + 0.02);
-  if (navigator.vibrate) try { navigator.vibrate([300, 150, 300]); } catch { /* not allowed yet */ }
+  if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) try { navigator.vibrate([300, 150, 300]); } catch { /* not allowed yet */ }
 }
 async function openSpeaker() {
   // "playback" lets the alarm through even with the ring switch on silent (iPhone, iOS 16.4 and later).
