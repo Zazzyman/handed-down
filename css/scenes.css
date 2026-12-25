@@ -9,10 +9,10 @@
 .board::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(0 0 0 / .34), rgb(255 255 255 / .09) 2.2%, rgb(0 0 0 / 0) 4%, rgb(0 0 0 / .3) 7%, rgb(255 255 255 / .09) 8.4%, rgb(0 0 0 / 0) 11.5%); }
 .board .frame { position: absolute; inset: calc(var(--safe-t) + 1.5rem) 1.35rem calc(var(--safe-b) * .6 + 1.5rem) calc(11.5% + .8rem); border: 1.5px solid var(--foil-2); border-radius: 3px; box-shadow: 0 1px 0 rgb(0 0 0 / .35), inset 0 1px 0 rgb(0 0 0 / .35); }
 .board .frame::after { content: ""; position: absolute; inset: 5px; border: .75px solid var(--foil-2); border-radius: 1px; opacity: .8; }
-.board .stamp { position: relative; display: grid; justify-items: center; gap: 2.1rem; padding: 0 2.6rem 1rem calc(11.5% + 2rem); }
+.board .stamp { position: relative; display: grid; justify-items: center; gap: 2.1rem; padding: 0 min(2.6rem, 12vw) 1rem calc(11.5% + min(2rem, 8vw)); }
 .board .mark { height: min(30vh, 13.5rem); width: auto; overflow: visible; filter: drop-shadow(0 1px 0 rgb(0 0 0 / .45)); }
 .board .mark path { stroke: var(--foil-2); stroke-width: 1.3; stroke-dasharray: 100; stroke-dashoffset: 0; }
-.cover-name { text-align: center; font: 600 calc(2.7rem * var(--title-size, 1))/1.12 var(--serif); letter-spacing: -.01em; color: var(--foil-2); max-width: 11ch; overflow-wrap: anywhere; filter: drop-shadow(0 1px 0 rgb(0 0 0 / .45)); }
+.cover-name { text-align: center; font: 600 calc(min(2.7rem, 12.9vw) * var(--title-size, 1))/1.12 var(--serif); letter-spacing: -.01em; color: var(--foil-2); max-width: 11ch; overflow-wrap: anywhere; filter: drop-shadow(0 1px 0 rgb(0 0 0 / .45)); }
 .cover-name::before { content: var(--book-title, "Handed Down"); display: block; }
 @supports ((-webkit-background-clip: text) or (background-clip: text)) {
   .cover-name::before { background: linear-gradient(112deg, var(--foil-2), var(--foil-1) 28%, var(--foil-2) 50%, var(--foil-3) 78%, var(--foil-2)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; padding-block: .08em .18em; }

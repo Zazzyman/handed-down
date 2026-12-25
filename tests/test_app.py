@@ -960,6 +960,27 @@ def offline(p, srv):
     check(recipe(p, "Made Offline") is not None, "saving works with no internet")
 
 
+def first_day(srv):
+    print("The first day: a nudge to start, and a web link instead of a recipe")
+    p = new_phone("first-day", srv, width=320, height=568)
+    p.fill("#my-name", "June"); p.tap("text=Biggest"); p.tap("text=Open my cookbook"); p.see("Cinnamon Sugar Toast", "This one is here to try out")
+    p.js("localStorage.removeItem('handed-down:opened')"); p.reload(); p.wait("document.querySelector('.cover-name')")
+    fits = p.js("""(() => { const e = document.querySelector('.cover-name'), s = getComputedStyle(e), c = document.createElement('canvas').getContext('2d'); c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+      return [Math.round(c.measureText('Cookbook').width), Math.round(e.clientWidth)]; })()""")
+    check(fits[0] < fits[1], "the cover keeps Cookbook in one piece on a small phone with the biggest words", str(fits))
+    p.tap("text=Add my first recipe"); p.tap("text=Paste a recipe")
+    p.fill("#paste-box", "Best Lemon Bars\nhttps://www.example.com/lemon-bars?x=1")
+    p.js("window.open = (u) => { window.opened = u; }"); p.tap("text=Sort it out"); p.see("That’s a web link")
+    p.shot(SHOTS / "80-web-link.png")
+    p.tap("text=Open the page"); p.wait("!document.querySelector('dialog[open]')")
+    check(p.js("[window.opened, document.querySelector('#paste-box').value]") == ["https://www.example.com/lemon-bars?x=1", ""], "a pasted link opens the page and leaves an empty box")
+    p.fill("#paste-box", "Lemon Bars\nhttps://www.example.com/x\n1 cup flour\n2 eggs\nBake 20 minutes."); p.tap("text=Sort it out"); p.see("1 cup flour", "Bake 20 minutes.")
+    p.tap(".bar .btn.primary"); p.see("Lemon Bars"); p.js("location.hash = '#/'"); p.see("Cinnamon Sugar Toast", "Lemon Bars")
+    check("Add my first recipe" not in p.text(), "the nudge goes once there is a recipe of her own")
+    check(not p.errors, "no errors on the first day", str(p.errors))
+    p.quit()
+
+
 def nothing_lost(srv, pics):
     """A wrong tap, a step back, or the phone closing the app must not lose what she typed."""
     print("Nothing typed or tapped is lost")
@@ -1042,6 +1063,7 @@ def main():
         unwrap(srv, extras(p))
         looks(p)
         nothing_lost(srv, pics)
+        first_day(srv)
         q = sharing(p, srv, pics)
         check(not p.errors, "no errors on Ruby's phone", str(p.errors))
         check(not [u for u in p.requests + q.requests if not u.startswith((srv.url, "blob:", "data:", "about:"))], "nothing is ever sent to another website", str([u for u in p.requests if not u.startswith(srv.url)][:5]))

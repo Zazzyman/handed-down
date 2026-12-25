@@ -69,6 +69,13 @@ async function startFromCard(file) {
 let checking = null;
 let pasted = ''; // kept, so Back from the next screen still has her text
 export const forgetPaste = () => { pasted = ''; checking = null; };
+/** A web address isn't a recipe, and the app never goes and reads websites. */
+function linkSheet(link, clear) {
+  const s = sheet('That’s a web link', [
+    h('p', null, 'Open the page and copy the words of the recipe. Then come back and paste them here.'),
+    h('p', { class: 'quiet' }, 'To copy: press and hold on a word, drag the ends over the whole recipe, then tap Copy.'),
+    button('Open the page', () => { s.close(); clear(); window.open(link, '_blank', 'noopener'); }, { cls: 'primary wide' })]);
+}
 export function pasteScreen() {
   const box = h('textarea', { class: 'field tall', id: 'paste-box', 'aria-label': 'Recipe text', placeholder: 'Paste the whole recipe here. Don’t worry about how it looks.', value: pasted, oninput: () => { pasted = box.value; } });
   const next = async () => {
@@ -76,6 +83,8 @@ export function pasteScreen() {
     if (checking && checking.from === box.value && state.draft && state.draft.recipe.id === checking.draftId) { go('check'); return; }
     const got = parseRecipe(box.value);
     if (!got.rows.length && !got.name) { toast('Paste or type a recipe first'); box.focus(); return; }
+    const link = (box.value.match(/https?:\/\/[^\s<>"]+/i) || [''])[0];
+    if (link && !got.rows.some((r) => r.type === 'ingredient' || r.type === 'step')) { linkSheet(link, () => { pasted = box.value = ''; }); return; }
     checking = { ...got, rows: got.rows.map((r) => ({ ...r, id: uid() })), draftId: uid(), from: box.value };
     go('check');
   };

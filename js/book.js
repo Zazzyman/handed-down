@@ -47,7 +47,7 @@ function homeTip() {
   if (tip === null) { try { tip = !localStorage.getItem(TIP); localStorage.setItem(TIP, '1'); } catch { tip = true; } }
   if (!tip) return null;
   const typed = [...state.recipes.values()].some((r) => !r.sample);
-  return h('div', { class: 'notice' }, h('p', null, !isIOS() ? 'It opens like an app, even without internet.' : typed ? 'Your recipes won’t move there by themselves. Back up your book first, under More.' : 'Do this before you type any recipes. Ones typed in the browser stay in the browser.'),
+  return h('div', { class: 'notice' }, h('p', null, !isIOS() ? 'It opens like an app, even without internet.' : typed ? 'The home screen app starts out empty. Back up your book first, under More, then restore it there.' : 'Put this on your home screen before you type any recipes. Ones typed in the browser stay in the browser.'),
     button('Put it on my home screen', () => { tip = false; go('install'); }, { cls: 'primary' }),
     h('button', { type: 'button', class: 'text-btn', onclick: () => { tip = false; refresh(); toast('You can find it later under More'); } }, 'Not now'));
 }
@@ -111,7 +111,9 @@ export function homeScreen() {
           groups) : null,
         extras,
         list.length ? h('h2', { class: extras.length ? '' : 'unseen' }, group ? state.groups.find((g) => g.id === group).name : 'Recipes') : null,
-        list.length ? h('ul', { class: `rows ${asShelf() ? 'shelf' : ''}`.trim() }, list.map((r) => recipeRow(r, null, asShelf()))) : empty),
+        list.length ? h('ul', { class: `rows ${asShelf() ? 'shelf' : ''}`.trim() }, list.map((r) => recipeRow(r, null, asShelf()))) : empty,
+        // Until there's one of her own, say plainly what to do next.
+        list.length && !group && !state.draft && list.every((r) => r.sample) ? h('div', { class: 'empty' }, h('p', null, 'This one is here to try out. Add your own whenever you like.'), button('Add my first recipe', () => go('add'), { cls: 'primary', ic: 'plus' })) : null),
     ],
   };
 }
