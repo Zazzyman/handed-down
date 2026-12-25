@@ -183,28 +183,97 @@ export function favorites() {
   };
 }
 
-export function search(q) {
-  // "apples, flour" finds recipes with both, and "apples" also finds "1 apple".
-  const terms = fold(q).split(/[\s,]+/).filter(Boolean).map((t) => [t, t.length > 3 ? stem(t) : t]);
-  const has = (s, [t, one]) => s.includes(t) || s.includes(one);
-  if (!terms.length) return [];
-  const out = [];
-  for (const r of state.recipes.values()) {
-    const name = fold(r.name);
-    const ing = r.ingredients.map(fold);
-    const extra = fold(`${r.notes} ${r.story || ''} ${r.from || ''} ${r.groups.map((g) => (state.groups.find((x) => x.id === g) || {}).name || '').join(' ')}`);
-    let score = 0;
-    let why = null;
-    const hit = terms.every((t) => {
-      if (has(name, t)) { score += name.startsWith(t[0]) ? 4 : 3; return true; }
-      const i = ing.findIndex((x) => has(x, t));
-      if (i >= 0) { score += 2; why = why || r.ingredients[i]; return true; }
-      if (has(extra, t)) { score += 1; return true; }
-      return false;
-    });
-    if (hit) out.push({ r, score, why });
+// ---------- search ----------
+const SKIP = /^(?:and|or|with|the|an?|of|for|my|in|to|some|rec(?:ip|eip|iep|ep)[a-z]*)$/;
+const SAME = [['bbq', 'barbecue', 'barbeque'], ['mac', 'macaroni'], ['xmas', 'christmas'], ['veggie', 'vegetable'], ['crockpot', 'crock pot', 'slow cooker'], ['instapot', 'instant pot', 'pressure cooker']];
+/** Only the words, with a space on both sides, so " ham" finds ham before graham crackers. */
+const spaced = (s) => ` ${fold(s).replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+const term = (w) => ({ w, one: w.length > 3 ? stem(w) : w, also: (SAME.find((g) => g.includes(w) || g.includes(stem(w))) || []).filter((x) => x !== w) });
+/** 0 not there, 1 inside a word, 2 starts a word, 3 starts the whole text. */
+function where(text, { w, one, also }) {
+  if (text.startsWith(` ${w}`)) return 3;
+  if (text.includes(` ${w}`) || text.includes(` ${one}`) || also.some((x) => text.includes(` ${x} `) || text.includes(` ${x}s `))) return 2;
+  return text.includes(w) || text.includes(one) ? 1 : 0;
+}
+
+/** How many letters are wrong, missing, extra or swapped. */
+function slips(a, b) {
+  const d = [Array.from({ length: b.length + 1 }, (_, j) => j)];
+  for (let i = 1; i <= a.length; i++) {
+    d[i] = [i];
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
   }
-  return out.sort((a, b) => b.score - a.score || byName(a.r, b.r));
+  return d[a.length][b.length];
+}
+/** The word in her book that "choclate" was meant to be, if there is one. */
+function nearest(w, known) {
+  const one = stem(w);
+  if (one.length < 5) return null;
+  let best = null;
+  for (const [k, times] of known) {
+    if (k[0] !== w[0] || Math.abs(k.length - w.length) > 2) continue;
+    const n = Math.min(slips(w, k), slips(one, stem(k)));
+    // One other letter makes a short word a different food: grape, grate.
+    if (n > (one.length > 7 ? 2 : 1) || (one.length === 5 && stem(k).length === 5 && [...one].sort().join() !== [...stem(k)].sort().join())) continue;
+    if (!best || n < best.n || (n === best.n && times > best.times)) best = { k, n, times };
+  }
+  return best && best.k;
+}
+
+/**
+ * "apples, flour" finds recipes with both, and "apples" also finds "1 apple".
+ * If nothing fits, it looks in the steps, then for a word spelled nearly the same, then for recipes with some of the words.
+ * Gives { rows: [{ r, why }], note }.
+ */
+export function search(q) {
+  const all = spaced(q).replace(/ (?:crock pot|slow cooker) /g, ' crockpot ').replace(/ (?:instant pot|pressure cooker) /g, ' instapot ').split(' ').filter(Boolean);
+  let terms = (all.some((w) => !SKIP.test(w)) ? all.filter((w) => !SKIP.test(w)) : all).map(term);
+  if (!terms.length) return { rows: [], note: '' };
+  const books = [...state.recipes.values()].map((r) => ({ r, name: spaced(r.name), ing: r.ingredients.map(spaced), steps: null,
+    extra: spaced(`${r.notes} ${r.story || ''} ${r.from || ''} ${r.groups.map((g) => (state.groups.find((x) => x.id === g) || {}).name || '').join(' ')}`) }));
+  const look = (b, t, deep) => {
+    const n = where(b.name, t);
+    if (n) return { score: [0, 2, 4, 5][n] };
+    let at = -1; let best = 0;
+    b.ing.forEach((x, i) => { const k = Math.min(2, where(x, t)); if (k > best) { best = k; at = i; } });
+    if (at >= 0) return { score: best === 2 ? 3 : 1, why: `Uses ${b.r.ingredients[at]}` };
+    if (where(b.extra, t)) return { score: 1 };
+    if (deep) { if (!b.steps) b.steps = spaced(b.r.steps.join(' ')); if (where(b.steps, t) > 1) return { score: 0.5, why: 'Mentioned in the steps' }; }
+    return null;
+  };
+  const sorted = (rows) => rows.sort((a, b) => b.score - a.score || byName(a.r, b.r));
+  const withAll = (deep) => sorted(books.map((b) => {
+    const hits = terms.map((t) => look(b, t, deep));
+    return hits.every(Boolean) ? { r: b.r, score: hits.reduce((s, h) => s + h.score, 0), why: (hits.find((h) => h.why) || {}).why || '' } : null;
+  }).filter(Boolean));
+
+  let rows = withAll(false);
+  if (!rows.length) rows = withAll(true);
+  if (rows.length) return { rows, note: '' };
+
+  const known = new Map();
+  for (const b of books) for (const w of `${b.name}${b.ing.join('')}${b.extra}`.split(' ')) if (w.length > 3) known.set(w, (known.get(w) || 0) + 1);
+  const fixed = [];
+  terms = terms.map((t) => {
+    if (books.some((b) => look(b, t, true))) return t;
+    const near = nearest(t.w, known);
+    if (near) fixed.push([t.w, near]);
+    return near ? term(near) : t;
+  });
+  const note = fixed.length ? `Showing ${fixed.map(([, to]) => `“${to}”`).join(' and ')}. Nothing is spelled ${fixed.map(([from]) => `“${from}”`).join(' or ')}.` : '';
+  if (fixed.length) { rows = withAll(true); if (rows.length) return { rows, note }; }
+
+  if (terms.length > 1) {
+    rows = sorted(books.map((b) => {
+      const got = terms.filter((t) => look(b, t, false));
+      return got.length && got.length * 2 >= terms.length ? { r: b.r, score: got.length * 100 + got.reduce((s, t) => s + look(b, t, false).score, 0), why: `Has ${got.map((t) => t.w).join(', ')}` } : null;
+    }).filter(Boolean));
+    if (rows.length) return { rows, note: `No recipe has ${terms.length === 2 ? 'both' : `all ${terms.length}`}. ${rows.length === 1 ? 'This is' : 'These are'} the closest.` };
+  }
+  return { rows: [], note: '' };
 }
 
 /** Quick ways to choose, for when she doesn't know what she wants. */

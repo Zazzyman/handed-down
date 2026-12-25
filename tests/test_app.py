@@ -325,6 +325,23 @@ def finding(p):
     p.tap("text=All")
 
 
+def forgiving(p):
+    print("Search that forgives")
+    p.js("location.hash = '#/search'")
+    p.wait("document.querySelector('#q')")
+    names = "[...document.querySelectorAll('.row-text > b')].map((e) => e.textContent)"
+    p.fill("#q", "apple crumble recipe")
+    check(p.js(names) == ["Apple Crumble"], "extra words like recipe don't get in the way", str(p.js(names)))
+    p.fill("#q", "cinamon")
+    p.see("Showing “cinnamon”")
+    check(sorted(p.js(names)) == ["Apple Crumble", "Cinnamon Sugar Toast"], "a misspelled word still finds them", str(p.js(names)))
+    p.fill("#q", "cinnamon, apples, pineapple")
+    p.see("No recipe has all 3")
+    check(p.js(names)[0] == "Apple Crumble", "the closest recipe comes first", str(p.js(names)))
+    p.fill("#q", "")
+    p.tap(".tabs button:nth-child(1)")
+
+
 def cooking(p):
     print("Cook mode and timers")
     p.js("localStorage.removeItem('handed-down:timers')")
@@ -1120,6 +1137,7 @@ def main():
         paste(p)
         card(p, pics)
         finding(p)
+        forgiving(p)
         cooking(p)
         turned_out(p, pics)
         unwrap(srv, extras(p))

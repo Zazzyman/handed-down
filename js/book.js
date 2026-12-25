@@ -140,7 +140,7 @@ function pickForMe(last = null) {
 export function searchScreen() {
   const results = h('div', { 'aria-live': 'polite' });
   const show = () => {
-    const found = search(query);
+    const { rows: found, note } = search(query);
     if (!query.trim()) {
       const rows = quick ? shortlist(quick) : [];
       fill(results, h('div', { class: 'chips' }, QUICK.map(([id, label]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(quick === id), onclick: () => { quick = quick === id ? null : id; show(); } }, label)),
@@ -149,7 +149,7 @@ export function searchScreen() {
         : h('p', { class: 'empty' }, 'Type part of a name, or things you have, like “chicken, rice”.'));
     }
     else if (!found.length) fill(results, h('p', { class: 'empty' }, `No recipes with “${query.trim()}”.`));
-    else fill(results, h('ul', { class: 'rows' }, found.map(({ r, why }) => recipeRow(r, why ? h('span', { class: 'quiet' }, `Uses ${why}`) : null))));
+    else fill(results, note ? h('p', { class: 'quiet found' }, note) : null, h('ul', { class: 'rows' }, found.map(({ r, why }) => recipeRow(r, why ? h('span', { class: 'quiet' }, why) : null))));
   };
   const input = h('input', { type: 'search', class: 'field', id: 'q', placeholder: 'Name or ingredient', 'aria-label': 'Search by name or ingredient', value: query, autocomplete: 'off', autocapitalize: 'off', enterkeyhint: 'search', oninput: () => { query = input.value; show(); }, onkeydown: (e) => { if (e.key === 'Enter') input.blur(); } });
   show();
