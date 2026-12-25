@@ -2,6 +2,7 @@
 import { isHeading, lineText, scaleLine } from './amounts.js';
 import { AISLES, aisleOf, howMuch, listText, mergeLine, usuallyHome } from './aisles.js';
 import { factorOf, ingredientItems, setFactor, thumb } from './book.js';
+import { sendText } from './share.js';
 import { recipesSorted, saveBook, state } from './store.js';
 import { ask, button, go, iconButton, menu, refresh, sayError, sheet, toast } from './ui.js';
 import { fill, fold, h, icon, isoDate, plural, today, uid } from './util.js';
@@ -96,10 +97,7 @@ export function listSheet(from) {
 async function sendList() {
   const text = listText(state.shopping);
   if (!text) { toast('Nothing left to buy'); return; }
-  if (navigator.share) {
-    try { await navigator.share({ text: `Shopping list\n\n${text}` }); return; } catch (e) { if (e.name === 'AbortError') return; }
-  }
-  try { await navigator.clipboard.writeText(text); toast('Copied. Paste it into a message.'); } catch { toast('This browser can’t share or copy the list.'); }
+  try { if (await sendText(`Shopping list\n\n${text}`) === 'copied') toast('Copied. Paste it into a message.'); } catch (e) { sayError(e); }
 }
 
 let typing = ''; // what she's adding, so ticking something off doesn't wipe it

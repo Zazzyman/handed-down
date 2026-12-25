@@ -31,9 +31,10 @@
 @keyframes frame { from { clip-path: inset(0 100% 100% 0); opacity: 0; } 30% { opacity: 1; } to { clip-path: inset(-2px); } }
 @keyframes press { from { opacity: 0; transform: scale(1.12); } 55% { opacity: 1; transform: scale(.985); } }
 @keyframes glint { to { transform: translateX(70%); } }
-.slow { position: absolute; left: 1.5rem; right: 1.5rem; bottom: calc(var(--safe-b) + 3.4rem); text-align: center; color: #fff; background: rgb(0 0 0 / .72); border-radius: 1.2rem; padding: .9rem 1.2rem; opacity: 0; animation: show 0s 6s forwards; pointer-events: auto; }
+.slow { position: absolute; left: 1.5rem; right: 1.5rem; bottom: calc(var(--safe-b) + 3.4rem); text-align: center; color: #fff; background: rgb(0 0 0 / .72); border-radius: 1.2rem; padding: .9rem 1.2rem; visibility: hidden; animation: show 0s 6s forwards; pointer-events: auto; }
 .slow a { text-decoration: underline; }
-@keyframes show { to { opacity: 1; } }
+/* Hidden, not just see-through, so a tap to skip the opening can't land on the link. */
+@keyframes show { to { visibility: visible; } }
 
 /* The first page settles in behind the cover. */
 .arrive .cover > * { animation: rise .8s .3s var(--ease) backwards; }

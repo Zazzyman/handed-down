@@ -171,7 +171,7 @@ export function autoGrow(el) {
 }
 
 /** Prepare a file first, then offer the button. Phones only open the share sheet straight from a tap. */
-export function prepareFile({ title, intro, busy, make, ready, buttonLabel, onsent, art = null }) {
+export function prepareFile({ title, intro, busy, make, ready, buttonLabel, onsent, art = null, also = null }) {
   const bar = h('div', { class: 'progress' }, h('i'));
   const status = h('p', { class: 'quiet', role: 'status' }, busy);
   const area = h('div', { class: 'stack' }, art, status, bar);
@@ -190,7 +190,7 @@ export function prepareFile({ title, intro, busy, make, ready, buttonLabel, onse
         } catch (e) { fill(status, e.message); }
         b.disabled = false;
       }, { cls: 'primary wide', ic: 'share' });
-      fill(area, h('p', { role: 'status' }, ready(made)), status, b);
+      fill(area, h('p', { role: 'status' }, ready(made)), status, b, also && also(s));
       fill(status, '');
     } catch (e) { fill(area, h('p', { class: 'warn' }, e.message || 'That didn’t work. Please try again.')); console.warn(e); }
   };

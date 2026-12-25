@@ -1,7 +1,7 @@
 // Files that travel: one recipe, the whole book, or a full backup.
 // One recipe is a small web page anyone can read. A book or backup is an ordinary zip.
 import * as db from './db.js';
-import { lineText, scaleLine } from './amounts.js';
+import { isHeading, lineText, scaleLine } from './amounts.js';
 import { rebuildPhoto, signature } from './photos.js';
 import { ZipWriter, crc32, openZip } from './zip.js';
 import { MARK } from './emblems.js';
@@ -33,6 +33,15 @@ export const factsOf = (r) => [
 function recipeText(r) {
   const lines = [r.name.toUpperCase(), factsOf(r).join(', '), r.notes].filter(Boolean);
   return [...lines, '', 'Ingredients', ...r.ingredients.map((i) => `  - ${lineText(scaleLine(i, 1))}`), '', 'Steps', ...r.steps.map((s, i) => `  ${i + 1}. ${s}`), ...(r.story ? ['', 'The story', r.story] : [])].join('\r\n');
+}
+
+/** One recipe as a message. Pasting it into the app puts everything back in its place. */
+export function messageText(r) {
+  const part = (title, rows) => (rows.length ? ['', title, ...rows] : []);
+  return [r.name, factsOf(r).join('\n'),
+    ...part('Ingredients', r.ingredients.map((i) => (isHeading(i) ? i : `• ${lineText(scaleLine(i, 1))}`))),
+    ...part('Steps', r.steps.map((s, i) => `${i + 1}. ${s}`)),
+    ...part('Notes', r.notes ? [r.notes] : []), ...part('The story', r.story ? [r.story] : [])].filter((l, i) => i !== 1 || l).join('\n');
 }
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -375,6 +384,14 @@ export async function replaceAll(pkg, onProgress = () => {}) {
 
 // ---------- the phone's share button ----------
 /** Returns 'shared', 'cancelled', or 'saved' when this browser can't share files and downloads instead. */
+/** Words only, to a message or an email. If the phone has no share sheet, they're copied instead. */
+export async function sendText(text) {
+  if (navigator.share) {
+    try { await navigator.share({ text }); return 'shared'; } catch (e) { if (e.name === 'AbortError') return 'cancelled'; }
+  }
+  try { await navigator.clipboard.writeText(text); return 'copied'; } catch { throw new Error('This browser can’t share or copy it.'); }
+}
+
 export async function send(file) {
   let can = false;
   try { can = !!navigator.canShare && navigator.canShare({ files: [file] }); } catch { can = false; }

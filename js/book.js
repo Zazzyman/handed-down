@@ -3,7 +3,7 @@ import { isHeading, scaleLine } from './amounts.js';
 import { emblemFor, mark } from './emblems.js';
 import { coverTitle, titleSize } from './look.js';
 import { picture, sharpPicture } from './photos.js';
-import { factsOf, recipeFile } from './share.js';
+import { factsOf, messageText, recipeFile, sendText } from './share.js';
 import { backupDue, cooksOf, deleteCook, deleteRecipe, halfCook, keepHalfCook, lovedBy, recipesSorted, saveBook, saveDraft, search, shortlist, snoozeBackup, state } from './store.js';
 import { back, backButton, bottomBar, button, go, menu, prepareFile, sheet, refresh, sayError, ask, stars, toast, viewPicture } from './ui.js';
 import { cookSession, forgetCooking } from './cook.js';
@@ -276,10 +276,18 @@ export function shareRecipe(r) {
   let withCooks = false;
   const start = () => prepareFile({
     title: `Share ${r.name}`,
-    intro: h('p', null, 'This sends a copy. The two phones don’t sync, so changes you make later stay on your phone until you share again.'),
+    intro: h('p', null, 'This sends a copy. If you change the recipe later, share it again.'),
     busy: 'Getting it ready…', make: async () => ({ file: await recipeFile(r, { withCooks }) }), buttonLabel: 'Send it',
-    ready: ({ file }) => `Ready to send (${sayBytes(file.size)}). It opens as a page they can read, and add to their own book.`,
+    ready: ({ file }) => `Ready to send (${sayBytes(file.size)}). They can read it, and add it to their own book.`,
     onsent: (how) => toast(how === 'saved' ? 'Saved to your downloads' : 'Sent'),
+    also: withCooks ? null : (s) => button('Send as a text message', async () => {
+      try {
+        const how = await sendText(messageText(r));
+        if (how === 'cancelled') return;
+        s.close();
+        toast(how === 'copied' ? 'Copied. Paste it into a message.' : 'Sent');
+      } catch (e) { sayError(e); }
+    }, { cls: 'wide' }),
   });
   if (!has) { start(); return; }
   menu(`Share ${r.name}`, [

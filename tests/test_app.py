@@ -772,7 +772,7 @@ def sharing(p, srv, pics):
     p.tap("text=Buttermilk Pancakes")
     p.tap("text=Share")
     p.tap("text=Just the recipe")
-    p.see("The two phones don’t sync", "Ready to send")
+    p.see("This sends a copy", "Ready to send")
     p.shot(SHOTS / "22-share.png")
     p.js("window.shareSays = 'cancel'")
     p.tap("text=Send it")
@@ -994,6 +994,21 @@ def offline(p, srv):
     check(recipe(p, "Made Offline") is not None, "saving works with no internet")
 
 
+def by_message(srv):
+    print("Sending a recipe as a text message")
+    p = new_phone("texter", srv)
+    p.fill("#my-name", "June"); p.tap("text=Open my cookbook"); p.see("Cinnamon Sugar Toast"); p.tap("text=Cinnamon Sugar Toast"); p.tap("text=Share"); p.see("Ready to send")
+    p.js("navigator.share = async (d) => { window.words = d.text; }")
+    p.tap("text=Send as a text message"); p.see("Sent")
+    words = p.js("window.words")
+    check(words.startswith("Cinnamon Sugar Toast\nServes 2") and "• 2 slices bread" in words and "\n1. " in words and "<" not in words, "a recipe goes out as plain words", words[:200])
+    p.js("navigator.share = undefined; window.copied = ''; navigator.clipboard.writeText = async (t) => { window.copied = t; }")
+    p.tap("text=Share"); p.see("Ready to send"); p.tap("text=Send as a text message"); p.see("Copied. Paste it into a message.")
+    check(p.js("window.copied") == words, "without a share sheet it is copied instead")
+    check(not p.errors, "no errors while sending words", str(p.errors))
+    p.quit()
+
+
 def said_aloud(srv):
     print("Saying a recipe instead of typing it")
     p = new_phone("said", srv)
@@ -1145,6 +1160,7 @@ def main():
         nothing_lost(srv, pics)
         first_day(srv)
         said_aloud(srv)
+        by_message(srv)
         sideways(srv)
         q = sharing(p, srv, pics)
         check(not p.errors, "no errors on Ruby's phone", str(p.errors))
