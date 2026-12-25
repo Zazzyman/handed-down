@@ -260,7 +260,7 @@ add('a pinch of salt', '1 tsp salt', null);
 add('2 to 3 carrots', '1 carrot', null);
 add('1 cup plus 2 tbsp sugar', '1 cup sugar', null);
 is('names', ['1/2 cup butter, softened', '3 tbsp melted butter, plus more for the pan', '6 apples, peeled and sliced', '2 large eggs', '1 (14 oz) can crushed tomatoes', 'salt to taste', '1 cup brown sugar, packed', '1 lb ground beef'].map(shopName),
-  ['butter', 'butter', 'apples', 'eggs', 'tomatoes', 'salt', 'brown sugar', 'ground beef']);
+  ['butter', 'butter', 'apples', 'eggs', 'crushed tomatoes', 'salt', 'brown sugar', 'ground beef']);
 const items = [];
 for (const [l, r] of [['2 cups flour', 'A'], ['1/2 cup butter, softened', 'A'], ['2 large eggs', 'A'], ['1 cup flour', 'B'], ['3 tbsp melted butter', 'B'], ['1 egg', 'B'], ['1 red pepper', 'B'], ['1 tsp black pepper', 'B'], ['1 stick butter', 'C'], ['sprinkles, to taste', 'C'], ['a pinch of nutmeg', 'C']]) mergeLine(items, l, r);
 is('merged', items.map((i) => `${i.name}: ${howMuch(i)} (${i.recipes})`), ['flour: 3 cups (A,B)', 'butter: 1/2 cup + 3 tbsp + 1 stick (A,B,C)', 'eggs: 3 (A,B)', 'red pepper: 1 (B)', 'black pepper: 1 tsp (B)', 'sprinkles:  (C)', 'nutmeg: a pinch (C)']);
@@ -274,6 +274,17 @@ at('Baking and spices', 'flour', 'bread flour', 'brown sugar', 'garlic powder', 
 at('Pantry', 'chicken broth', 'peanut butter', 'coconut milk', 'olive oil', 'rice', 'pasta', 'soy sauce', 'tomato paste', 'black beans', 'honey', 'breadcrumbs', 'cream of mushroom soup', 'graham crackers', 'pecans');
 at('Frozen', 'frozen peas', 'vanilla ice cream');
 at('Everything else', 'paper towels', 'candles');
+const goes = (aisle, ...lines) => lines.forEach((l) => { const it = mergeLine([], l); is(`${l} goes to`, AISLES[aisleOf(it.name, it.lines)], aisle); });
+goes('Pantry', '2 (14 oz) cans tomatoes', '1 can corn', '1 can tuna', '1 can chicken', '1 jar pimentos', '1 can green beans', '1 tbsp apple cider vinegar', '1 cup corn syrup', '1 envelope onion soup mix', '1 bag tortilla chips', 'hot sauce', '1 lb egg noodles', '1 can water chestnuts', '1 cup dried cranberries');
+goes('Dairy and eggs', '1 can crescent rolls', '1 can biscuits', '1 can whipped cream', '8 oz pepper jack', '1 cup orange juice');
+goes('Baking and spices', '1 can cherry pie filling', '1 can evaporated milk', '1 pinch cloves', '1 graham cracker crust', '1 box corn starch', '1 box yellow cake mix', '1 box Jell-O', '6 candy canes');
+goes('Bread', '6 flour tortillas', 'hot dog buns');
+goes('Meat and fish', '1 lb hot dogs', '1 brisket', '1 lb kielbasa');
+goes('Frozen', '1 tub Cool Whip', '1 bag tater tots', '2 cups frozen corn');
+goes('Fruit and vegetables', '1 bunch collard greens', '2 tomatoes', '1 cup corn', '1 butternut squash');
+is('hot words', ['1 lb hot dogs', 'hot sauce', '1 cup hot water', '1 can diced tomatoes', '1 cup diced tomatoes'].map(shopName), ['hot dogs', 'hot sauce', 'water', 'diced tomatoes', 'tomatoes']);
+const two = []; ['2 tomatoes', '1 can tomatoes', '1 tomato', '1 can tomatoes'].forEach((l) => mergeLine(two, l));
+is('fresh and canned stay apart', two.map((i) => `${i.name}: ${howMuch(i)}`), ['tomatoes: 3', 'tomatoes: 2 cans']);
 
 // ---- read aloud ----
 const say = (a, b) => is(`say ${a}`, sayable(a), b);

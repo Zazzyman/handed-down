@@ -113,7 +113,7 @@ function shopView() {
   return [
     h('div', { class: 'add-person' }, input, iconButton('Add it', 'plus', add)),
     !state.shopping.length ? h('p', { class: 'empty' }, 'Nothing to buy. Open a recipe and tap “Add to shopping list”, or type something above.') : null,
-    AISLES.map((name, n) => { const here = open.filter((i) => aisleOf(i.name) === n); return here.length ? h('section', { class: 'aisle' }, h('h2', null, name), h('ul', { class: 'ings' }, here.map(row))) : null; }),
+    AISLES.map((name, n) => { const here = open.filter((i) => aisleOf(i.name, i.lines) === n); return here.length ? h('section', { class: 'aisle' }, h('h2', null, name), h('ul', { class: 'ings' }, here.map(row))) : null; }),
     done.length ? h('section', { class: 'aisle in-cart' }, h('h2', null, 'In the cart'), h('ul', { class: 'ings' }, done.map(row)), button('Clear what’s in the cart', () => { const was = state.shopping; state.shopping = open; save(); refresh(); toast('Cleared', { action: 'Undo', onclick: () => { state.shopping = was; save(); refresh(); } }); }, { cls: 'wide' })) : null,
     open.length ? h('div', { class: 'pair' }, button('Send the list', sendList, { ic: 'share' }), button('Empty it', async () => { if (await ask('Empty the whole list?', `${plural(state.shopping.length, 'thing')} will be taken off.`, 'Empty it', { danger: true })) { const was = state.shopping; state.shopping = []; save(); refresh(); toast('Emptied', { action: 'Undo', ms: 7000, onclick: () => { state.shopping = [...was, ...state.shopping]; save(); refresh(); } }); } })) : null,
   ];
