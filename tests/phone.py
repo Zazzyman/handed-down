@@ -258,6 +258,15 @@ class Phone:
         time.sleep(0.05)
 
     def files(self, q, *paths):
+        for left in (2, 1, 0):  # the page can redraw between finding the button and using it
+            try:
+                return self._files(q, *paths)
+            except RuntimeError:
+                if not left:
+                    raise
+                time.sleep(0.5)
+
+    def _files(self, q, *paths):
         doc = self.send("DOM.getDocument", depth=0)["root"]["nodeId"]
         node = self.send("DOM.querySelector", nodeId=doc, selector=q)["nodeId"]
         if not node:

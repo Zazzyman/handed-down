@@ -72,7 +72,7 @@ function pullable(el, grab) {
 
 /** A panel that slides up from the bottom. Resolves when it closes. */
 export function sheet(title, content, { cls = '', closeLabel = 'Close', onclose = () => {} } = {}) {
-  const head = title ? h('h2', { class: 'sheet-title', tabindex: '-1' }, title) : null;
+  const head = title ? h('h2', { class: 'sheet-title', tabindex: '-1' }, h('span', null, title)) : null;
   const body = h('div', { class: 'sheet-body' }, head, content);
   const grab = closeLabel ? h('div', { class: 'grab', 'aria-hidden': 'true' }) : null;
   const el = h('dialog', { class: `sheet ${cls}`.trim(), 'aria-label': title || 'Panel' }, grab, body);

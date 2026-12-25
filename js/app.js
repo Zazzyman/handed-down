@@ -12,8 +12,8 @@ import { storyScreen } from './voice.js';
 import { hushVoice } from './aloud.js';
 import { load, state, tidyPhotos } from './store.js';
 import * as T from './timers.js';
-import { closeSheets, go, setRenderer, settle, toast } from './ui.js';
-import { fill, h, icon, isInstalled } from './util.js';
+import { closeSheets, go, refresh, setRenderer, settle, toast } from './ui.js';
+import { fill, h, icon, isInstalled, today } from './util.js';
 
 const ROUTES = {
   '': homeScreen, search: searchScreen, add: addScreen, paste: pasteScreen, check: checkScreen, edit: editScreen, favorites: favoritesScreen, open: openScreen, install: installScreen, plan: planScreen, story: storyScreen, gift: giftScreen,
@@ -126,9 +126,27 @@ async function start() {
     history.replaceState(null, '', `#/cook/${c.id}`); // she was cooking: go straight back to the same step
   }
   render();
+  turnTheDay();
   T.wake();
   playOpening();
   setTimeout(() => { tidyPhotos().catch(() => {}); }, 3000);
+}
+
+/** Phones keep an app open for days. When the date changes, "Today" and the week move on, but never under her fingers. */
+function turnTheDay() {
+  let day = today();
+  const look = () => {
+    if (document.visibilityState !== 'visible' || today() === day) return;
+    const screen = location.hash.replace(/^#\/?/, '');
+    const typing = document.activeElement && document.activeElement.matches('input, textarea');
+    if (document.querySelector('dialog[open]') || typing) return; // the next look is a minute away
+    day = today();
+    if (!screen || screen === 'plan') refresh();
+    if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
+  };
+  document.addEventListener('visibilitychange', look);
+  window.addEventListener('pageshow', look);
+  setInterval(look, 60000);
 }
 
 // ---------- working without internet ----------

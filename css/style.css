@@ -644,6 +644,10 @@ audio { width: 100%; display: block; }
   [data-text="xl"] .day-items { grid-row: 2; grid-column: 1 / -1; }
   [data-text="xl"] .day.has .day-items h2 { padding-top: 0; }
   [data-text="xl"] .cook-pic { width: 4.2rem; height: 4.2rem; }
+  /* A long name gets the room instead of the picture and the arrow. */
+  [data-text="xl"] .tonight button > .ic { display: none; }
+  [data-text="xl"] .tonight .thumb, [data-text="xl"] .rows:not(.shelf) .row .thumb { width: 2.9rem; height: 2.9rem; border-radius: .8rem; }
+  [data-text="xl"] .tonight button, [data-text="xl"] .rows:not(.shelf) .row { gap: .7rem; }
   [data-text="xl"] .awake:not(.off) { font-size: 0; gap: 0; min-width: 2.75rem; justify-content: center; }
 }
 @media (max-width: 359px) {
@@ -685,3 +689,5 @@ audio { width: 100%; display: block; }
 
 /* Some serif fonts draw 3 and 7 hanging below the line. Recipes read better with them standing on it. */
 h1, h2, .stats dd, .cook-where, .cook-part, .row-text b, .tonight > b, .tonight span, .planned-name, .cooks b, .diary b, .note, .story, .sub { font-variant-numeric: lining-nums; }
+/* However long the name, the choices under it stay in view. */
+.sheet-title > span, .tonight button span:not(.thumb) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }

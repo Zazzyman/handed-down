@@ -994,6 +994,29 @@ def offline(p, srv):
     check(recipe(p, "Made Offline") is not None, "saving works with no internet")
 
 
+def new_day(srv):
+    print("Leaving it open overnight")
+    p = new_phone("night", srv)
+    p.fill("#my-name", "June"); p.tap("text=Open my cookbook"); p.see("Cinnamon Sugar Toast")
+    p.js("""Promise.all([import('./js/store.js'), import('./js/util.js'), import('./js/ui.js')]).then(async ([s, u, i]) => {
+      const t = new Date(); t.setDate(t.getDate() + 1);
+      s.state.week.push({ id: 'a', date: u.today(), recipeId: null, factor: 1, text: 'Soup tonight' }, { id: 'b', date: u.isoDate(t), recipeId: null, factor: 1, text: 'Pizza tomorrow' });
+      await s.saveBook(); i.refresh(); })""")
+    p.see("Soup tonight")
+    p.js("(() => { const R = Date; window.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + 864e5); } static now() { return R.now() + 864e5; } }; })()")
+    p.tap("text=Search"); p.fill("#q", "toast"); p.js("document.dispatchEvent(new Event('visibilitychange'))")
+    check(p.js("document.querySelector('#q').value") == "toast", "the date changing leaves her typing alone")
+    p.fill("#q", ""); p.js("document.activeElement.blur()"); p.tap(".tabs button:nth-child(1)"); p.js("document.dispatchEvent(new Event('visibilitychange'))")
+    p.see("Pizza tomorrow")
+    check("Soup tonight" not in p.text(), "the next morning, Today shows the new day")
+    p.tap(".tabs button:nth-child(2)")
+    p.js("(() => { const R = Date; window.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + 864e5); } static now() { return R.now() + 864e5; } }; })()")
+    check("Pizza tomorrow" in p.text(), "the week shows what's planned")
+    p.js("document.dispatchEvent(new Event('visibilitychange'))"); p.wait("!document.body.innerText.includes('Pizza tomorrow')", 5, "the week to move on")
+    check(not p.errors, "no errors when the day turns", str(p.errors))
+    p.quit()
+
+
 def by_message(srv):
     print("Sending a recipe as a text message")
     p = new_phone("texter", srv)
@@ -1161,6 +1184,7 @@ def main():
         first_day(srv)
         said_aloud(srv)
         by_message(srv)
+        new_day(srv)
         sideways(srv)
         q = sharing(p, srv, pics)
         check(not p.errors, "no errors on Ruby's phone", str(p.errors))
