@@ -377,8 +377,8 @@ def cooking(p):
     time.sleep(6)
     p.send("Page.setWebLifecycleState", state="active")
     time.sleep(0.5)
-    shown = p.wait("(() => { const t = document.querySelector('.chip-timer b').textContent.split(':'); return t[0] * 60 + +t[1]; })()")
-    real = (before[0][1] - p.js("Date.now()")) / 1000
+    # Both in one go, so a slow computer can't come between them.
+    shown, real = p.wait("(() => { const t = document.querySelector('.chip-timer b').textContent.split(':'); return [t[0] * 60 + +t[1], (%d - Date.now()) / 1000]; })()" % before[0][1])
     check(abs(shown - real) <= 1.3, "timers are right after the phone pauses the app", f"shown {shown}, really {real:.1f}")
 
     print("   phone closes the app completely for over a minute (real time)")
@@ -960,6 +960,70 @@ def offline(p, srv):
     check(recipe(p, "Made Offline") is not None, "saving works with no internet")
 
 
+def nothing_lost(srv, pics):
+    """A wrong tap, a step back, or the phone closing the app must not lose what she typed."""
+    print("Nothing typed or tapped is lost")
+    p = new_phone("pearl", srv)
+    p.fill("#my-name", "Pearl"); p.tap("text=Open my cookbook"); p.see("Cinnamon Sugar Toast")
+    toast = recipe(p, "Cinnamon Sugar Toast")["id"]
+    value = lambda q: p.js(f"document.querySelector({json.dumps(q)}).value")  # noqa: E731
+    visit = lambda path: (p.js(f"location.hash = '#/{path}'"), time.sleep(0.7))  # noqa: E731
+
+    p.tap("text=Cinnamon Sugar Toast"); p.tap("text=Save how it turned out")
+    p.files("#pick-cooked", pics["cookies"]); p.wait("document.querySelector('.pics img')", 30)
+    p.tap("[aria-label='Pearl: 4 stars']"); p.fill("#cooked-note", "More cinnamon next time.")
+    p.relaunch(); prep(p); p.open(srv.url); time.sleep(4)  # long enough for unused photos to be cleared away
+    p.see("Not saved yet", "how Cinnamon Sugar Toast turned out")
+    p.shot(SHOTS / "60-not-saved-yet.png")
+    p.tap("text=Finish it"); p.see("How did it turn out?")
+    seen = p.wait("document.querySelector('.pics img') && document.querySelector('.pics img').naturalWidth", 15)
+    check(seen and value("#cooked-note") == "More cinnamon next time." and p.js("document.querySelectorAll('.star-pick [aria-checked=true]').length") == 1, "stars, note and photo survive the phone closing the app")
+    p.tap("[aria-label='Remove photo']"); p.tap("text=Undo")
+    check(p.js("!!document.querySelector('.pics img')"), "a removed photo can be brought back")
+    p.tap("text=Skip"); p.see("isn’t saved yet"); p.tap("text=Finish it"); p.see("How did it turn out?")
+    p.tap(".bar .btn.primary"); p.see("Saved", "Pearl’s Cookbook")
+    c = book(p)["cooks"]
+    check(len(c) == 1 and c[0]["note"] == "More cinnamon next time." and c[0]["ratings"] == [{"name": "Pearl", "stars": 4}] and c[0]["photo"], "and then it is saved once", str(c))
+    visit(""); check("Not saved yet" not in p.text(), "the reminder goes away once it's saved")
+
+    visit(f"story/{toast}"); p.fill("#story", "Saturday mornings, in pajamas.")
+    p.js("Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState")
+    time.sleep(0.5)
+    check(recipe(p, "Cinnamon Sugar Toast")["story"] == "Saturday mornings, in pajamas.", "a story is saved as soon as she leaves the app")
+
+    visit("more/gift"); p.fill("#gift-to", "June"); p.fill("#gift-note", "For all the Sundays."); p.tap("text=Try it"); p.wait("document.querySelector('.parcel')")
+    p.js("history.back()"); p.wait("document.querySelector('#gift-note')"); time.sleep(0.4)
+    check(value("#gift-note") == "For all the Sundays." and value("#gift-to") == "June", "trying out a present keeps the note")
+
+    visit("plan"); p.tap("text=Shopping list")
+    p.fill("#buy", "2 lemons"); p.tap("[aria-label='Add it']"); p.fill("#buy", "olive"); p.tap(".aisle .tick")
+    check(value("#buy") == "olive", "ticking something off keeps what she's typing")
+    p.tap("text=Send the list") if "Send the list" in p.text() else None
+    p.fill("#buy", "rice"); p.tap("[aria-label='Add it']"); p.tap("text=Empty it"); p.tap("dialog .btn.danger"); p.tap("text=Undo")
+    check(len(book(p)["meta"]["shopping"]) == 2, "an emptied list can be brought back", str(book(p)["meta"]["shopping"]))
+
+    p.js("import('./js/cook.js').then((c) => c.newTimerSheet())"); p.wait("document.querySelector('dialog [aria-label=\"Timer name\"]')")
+    p.fill("[aria-label='Timer name']", "Oven"); p.tap("dialog .btn.primary"); time.sleep(0.4); p.tap(".timer-strip")
+    ends = "JSON.parse(localStorage.getItem('handed-down:timers')).map((t) => [t.name, t.endAt])"
+    was = p.js(ends); p.tap("text=Remove"); p.see("Oven timer removed"); p.shot(SHOTS / "61-timer-removed.png")
+    check(p.js(ends) == [], "a timer can be removed"); p.tap("dialog .timer-gone button")
+    check(p.js(ends) == was, "and put back with the same end time", str(p.js(ends)))
+    p.tap("dialog .timer-tools .btn:last-child"); p.tap("text=Close")
+
+    visit("paste"); p.fill("#paste-box", PASTED); p.tap("text=Sort it out"); p.tap(".check.ingredient li:nth-child(1) .check-text")
+    p.fill("dialog textarea", "3 cups oat flour"); p.tap("text=Save this line"); time.sleep(0.8); back(p); p.see("Paste a recipe"); p.tap("text=Sort it out")
+    check("3 cups oat flour" in p.text(), "going back to the pasted words keeps the lines she fixed")
+    visit(""); p.tap("text=Throw away"); p.tap("dialog .btn.danger"); time.sleep(0.4); visit("paste")
+    check(value("#paste-box") == "", "and throwing it away clears the box")
+
+    visit("more/groups"); p.fill(".group-row input", "Suppers"); p.tap("text=Back"); time.sleep(0.5)
+    check(book(p)["meta"]["groups"][0]["name"] == "Suppers", "a new group name is kept", str(book(p)["meta"]["groups"]))
+    visit("more/pdf"); p.fill("#pdf-words", "For the kids"); p.tap("text=Back"); time.sleep(0.5)
+    check(book(p)["meta"]["profile"]["dedication"] == "For the kids", "so are the words for the cover")
+    check(not p.errors, "no errors on Pearl's phone", str(p.errors))
+    p.quit()
+
+
 def main():
     srv = Server()
     draw = Phone("artist")
@@ -977,6 +1041,7 @@ def main():
         turned_out(p, pics)
         unwrap(srv, extras(p))
         looks(p)
+        nothing_lost(srv, pics)
         q = sharing(p, srv, pics)
         check(not p.errors, "no errors on Ruby's phone", str(p.errors))
         check(not [u for u in p.requests + q.requests if not u.startswith((srv.url, "blob:", "data:", "about:"))], "nothing is ever sent to another website", str([u for u in p.requests if not u.startswith(srv.url)][:5]))

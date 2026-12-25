@@ -43,6 +43,15 @@ export async function load() {
   state.trash = (trash || []).filter((t) => Date.now() - t.at < KEEP_DELETED && !state.recipes.has(t.recipe.id));
 }
 
+// How something turned out, while she's still filling it in. Kept for a day, so a closed app or a wrong tap doesn't lose it.
+const HALF = 'handed-down:turned-out';
+export function halfCook() {
+  try { const x = JSON.parse(localStorage.getItem(HALF)); return x && x.c && Date.now() - x.at < 864e5 ? x : null; } catch { return null; }
+}
+export function keepHalfCook(x) {
+  try { if (x) localStorage.setItem(HALF, JSON.stringify({ ...x, at: Date.now() })); else localStorage.removeItem(HALF); } catch { /* storage full: it's still on the screen */ }
+}
+
 /** Throw away pictures that nothing uses any more. Runs once when the app opens. */
 export async function tidyPhotos() {
   const used = new Set();
@@ -52,6 +61,8 @@ export async function tidyPhotos() {
   state.trash.forEach((t) => see(t.recipe));
   for (const c of [...state.cooks, ...state.trash.flatMap((t) => t.cooks)]) if (c.photo) used.add(c.photo.id);
   if (state.profile && state.profile.cover) used.add(state.profile.cover.id);
+  const half = halfCook();
+  if (half && half.c.photo) used.add(half.c.photo.id);
   const gone = (await db.keys('photos')).filter((k) => !used.has(k));
   if (gone.length) await db.del('photos', gone);
 }

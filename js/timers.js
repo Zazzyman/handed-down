@@ -53,6 +53,9 @@ export function addTime(id, seconds) {
 }
 export function remove(id) { timers = timers.filter((t) => t.id !== id); save(); hush(); tell(); }
 
+/** Undo a Remove. It ends when it always would have. */
+export function putBack(t) { if (find(t.id)) return; timers.push(t); save(); tick(); run(); }
+
 function tick() {
   const now = Date.now();
   let rang = false;

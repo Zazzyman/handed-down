@@ -102,11 +102,12 @@ async function sendList() {
   try { await navigator.clipboard.writeText(text); toast('Copied. Paste it into a message.'); } catch { toast('This browser can’t share or copy the list.'); }
 }
 
+let typing = ''; // what she's adding, so ticking something off doesn't wipe it
 function shopView() {
   const open = state.shopping.filter((i) => !i.done);
   const done = state.shopping.filter((i) => i.done);
-  const input = h('input', { class: 'field', id: 'buy', 'aria-label': 'Add something to buy', placeholder: 'Add something: 2 lemons', autocomplete: 'off', enterkeyhint: 'done', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } } });
-  const add = () => { const t = input.value.trim(); if (!t) return; mergeLine(state.shopping, t.slice(0, 120)); save(); refresh(); const again = document.getElementById('buy'); if (again) again.focus(); };
+  const input = h('input', { class: 'field', id: 'buy', 'aria-label': 'Add something to buy', placeholder: 'Add something: 2 lemons', autocomplete: 'off', enterkeyhint: 'done', value: typing, oninput: () => { typing = input.value; }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } } });
+  const add = () => { const t = input.value.trim(); if (!t) return; typing = ''; mergeLine(state.shopping, t.slice(0, 120)); save(); refresh(); const again = document.getElementById('buy'); if (again) again.focus(); };
   const row = (it) => h('li', null, h('button', { type: 'button', class: 'tick', 'aria-pressed': String(it.done), onclick: () => { it.done = !it.done; save(); refresh(); } }, h('i', { 'aria-hidden': 'true' }, icon('check')),
     h('span', null, h('b', null, it.name), howMuch(it) ? ` ${howMuch(it)}` : '', it.recipes.length ? h('small', null, it.recipes.join(', ')) : null)));
   return [
@@ -114,7 +115,7 @@ function shopView() {
     !state.shopping.length ? h('p', { class: 'empty' }, 'Nothing to buy. Open a recipe and tap “Add to shopping list”, or type something above.') : null,
     AISLES.map((name, n) => { const here = open.filter((i) => aisleOf(i.name) === n); return here.length ? h('section', { class: 'aisle' }, h('h2', null, name), h('ul', { class: 'ings' }, here.map(row))) : null; }),
     done.length ? h('section', { class: 'aisle in-cart' }, h('h2', null, 'In the cart'), h('ul', { class: 'ings' }, done.map(row)), button('Clear what’s in the cart', () => { const was = state.shopping; state.shopping = open; save(); refresh(); toast('Cleared', { action: 'Undo', onclick: () => { state.shopping = was; save(); refresh(); } }); }, { cls: 'wide' })) : null,
-    open.length ? h('div', { class: 'pair' }, button('Send the list', sendList, { ic: 'share' }), button('Empty it', async () => { if (await ask('Empty the whole list?', `${plural(state.shopping.length, 'thing')} will be taken off.`, 'Empty it', { danger: true })) { state.shopping = []; save(); refresh(); } })) : null,
+    open.length ? h('div', { class: 'pair' }, button('Send the list', sendList, { ic: 'share' }), button('Empty it', async () => { if (await ask('Empty the whole list?', `${plural(state.shopping.length, 'thing')} will be taken off.`, 'Empty it', { danger: true })) { const was = state.shopping; state.shopping = []; save(); refresh(); toast('Emptied', { action: 'Undo', ms: 7000, onclick: () => { state.shopping = [...was, ...state.shopping]; save(); refresh(); } }); } })) : null,
   ];
 }
 

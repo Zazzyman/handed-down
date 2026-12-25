@@ -185,6 +185,20 @@ is('e steps', only(r, 'step'), ['Chop the onion and carrots.', 'Cook them slowly
 r = parseRecipe(`Rolls\nIngredients\n1 packet (2 1/4 tsp)\nyeast\n1 cup warm water\n3 cups flour,\nplus more for kneading\nInstructions\nMix the yeast and water and let it\nstand until foamy.\nKnead for 8 minutes.`);
 is('f wrap', only(r, 'step'), ['Mix the yeast and water and let it stand until foamy.', 'Knead for 8 minutes.']);
 is('f ing', only(r, 'ingredient').slice(-1), ['3 cups flour, plus more for kneading']);
+// A step with a time in it is still a step.
+const kinds = (x, k) => x.rows.filter((i) => i.type === k).map((i) => i.text);
+r = parseRecipe('Baked Ziti\n1 lb ziti\n1 jar sauce\nBoil pasta 8 minutes.\nBake 30 minutes.\nCover and chill 1 hour.\nServes 6');
+is('short steps stay', [kinds(r, 'step'), r.servings, r.cookMin], [['Boil pasta 8 minutes.', 'Bake 30 minutes.', 'Cover and chill 1 hour.'], 6, null]);
+r = parseRecipe('Ziti\nIngredients\n1 lb ziti\nDirections\nBoil pasta 8 minutes\nCook 10 minutes\nBake 30 minutes\nPrep time: 5 min\nCook time: 40 min');
+is('short steps under a heading', [kinds(r, 'step'), r.prepMin, r.cookMin], [['Boil pasta 8 minutes', 'Cook 10 minutes', 'Bake 30 minutes'], 5, 40]);
+r = parseRecipe('Shortbread\nIngredients:\n225g butter\nMethod:\nCream butter and sugar\nBake 20 mins');
+is('method is a heading', [kinds(r, 'step'), kinds(r, 'skip')], [['Cream butter and sugar', 'Bake 20 mins'], []]);
+r = parseRecipe('Chili\nMethod: Slow Cooker\n★★★★★ 4.8 from 212 votes\nDifficulty: Easy\nIngredients\n1 lb beef\nInstructions\nBrown the beef.');
+is('website labels are left out', [kinds(r, 'skip').length, kinds(r, 'ingredient'), kinds(r, 'step'), kinds(r, 'note')], [3, ['1 lb beef'], ['Brown the beef.'], []]);
+r = parseRecipe("Hi! Here's my recipe for lemon bars\n1 cup flour\n2 eggs\nBake at 350 for 20 minutes\nLove you!");
+is('a text message', [r.name, kinds(r, 'step'), kinds(r, 'skip')], ['Lemon bars', ['Bake at 350 for 20 minutes'], ['Love you!']]);
+r = parseRecipe('Chicken Soup (serves 4)\n1 chicken\n2 carrots\nSimmer 1 hour. Serves 4 with bread.');
+is('title with servings', [r.name, r.servings, r.yieldUnit, kinds(r, 'step').length], ['Chicken Soup', 4, '', 1]);
 is('empty', parseRecipe('').rows, []);
 is('plain', plainFractions('add ½ cup and 1¼ tsp'), 'add 1/2 cup and 1 1/4 tsp');
 

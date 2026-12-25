@@ -108,10 +108,12 @@ export function deletedScreen() {
 
 // ---------- groups ----------
 export function groupsScreen() {
-  const save = () => saveBook().catch((e) => sayError(e));
+  let dirty = false;
+  const save = () => { dirty = false; saveBook().catch((e) => sayError(e)); };
   const box = h('div', { class: 'group-list' });
   const draw = () => fill(box, state.groups.map((g, i) => {
-    const input = h('input', { class: 'field', value: g.name, maxlength: '40', 'aria-label': `Rename ${g.name}`, enterkeyhint: 'done', onkeydown: (e) => { if (e.key === 'Enter') input.blur(); }, onchange: () => { const v = input.value.trim(); if (v) { g.name = v; save(); toast('Renamed'); } else input.value = g.name; } });
+    let was = g.name;
+    const input = h('input', { class: 'field', value: g.name, maxlength: '40', oninput: () => { g.name = input.value.trim() || was; dirty = true; }, 'aria-label': `Rename ${g.name}`, enterkeyhint: 'done', onkeydown: (e) => { if (e.key === 'Enter') input.blur(); }, onchange: () => { input.value = g.name; save(); if (g.name !== was) toast('Renamed'); was = g.name; } });
     return h('div', { class: 'group-row' }, input,
       i ? iconButton(`Move ${g.name} up`, 'up', () => { state.groups.splice(i - 1, 0, state.groups.splice(i, 1)[0]); save(); draw(); }) : h('span', { class: 'gap' }),
       iconButton(`Remove ${g.name}`, 'trash', async () => {
@@ -127,7 +129,7 @@ export function groupsScreen() {
     last.focus(); last.select();
   }, { cls: 'wide', ic: 'plus' }));
   draw();
-  return { main: [h('h1', null, 'Groups'), h('p', { class: 'quiet' }, 'Tap a name to change it. Recipes can be in more than one.'), box], dock: bottomBar(backButton('more')) };
+  return { main: [h('h1', null, 'Groups'), h('p', { class: 'quiet' }, 'Tap a name to change it. Recipes can be in more than one.'), box], dock: bottomBar(backButton('more')), leave: () => { if (dirty) save(); } };
 }
 
 // ---------- name and cover ----------
@@ -337,16 +339,22 @@ export function pdfScreen() {
   const p = state.profile;
   let withCooks = state.cooks.length > 0;
   const save = () => saveBook().catch((e) => sayError(e));
-  const title = h('input', { class: 'field', id: 'pdf-title', value: p.title || '', maxlength: '80', placeholder: `${p.name}’s Cookbook`, onchange: () => { state.profile = { ...state.profile, title: title.value.trim() }; save(); } });
-  const words = autoGrow(h('textarea', { class: 'field', id: 'pdf-words', rows: '2', maxlength: '300', placeholder: 'For the kids, with love', value: p.dedication || '', onchange: () => { state.profile = { ...state.profile, dedication: words.value.trim() }; save(); } }));
+  const keepWords = () => {
+    const t = title.value.trim();
+    const d = words.value.trim();
+    if (t === (state.profile.title || '') && d === (state.profile.dedication || '')) return;
+    state.profile = { ...state.profile, title: t, dedication: d };
+    save();
+  };
+  const title = h('input', { class: 'field', id: 'pdf-title', value: p.title || '', maxlength: '80', placeholder: `${p.name}’s Cookbook`, onchange: keepWords });
+  const words = autoGrow(h('textarea', { class: 'field', id: 'pdf-words', rows: '2', maxlength: '300', placeholder: 'For the kids, with love', value: p.dedication || '', onchange: keepWords }));
   const pic = h('div', { class: 'pics' });
   const pick = filePicker({ accept: 'image/*', id: 'pick-cover', onpick: async ([f]) => { try { state.profile = { ...state.profile, cover: await addPhoto(f) }; save(); draw(); } catch (e) { sayError(e, 'That photo wasn’t added'); } } });
   const draw = () => fill(pic, state.profile.cover ? h('div', { class: 'pic' }, picture(state.profile.cover, { small: true, alt: 'Cover photo' }), iconButton('Remove cover photo', 'close', () => { state.profile = { ...state.profile, cover: null }; save(); draw(); })) : h('button', { type: 'button', class: 'add-pic', onclick: () => pick.click() }, icon('camera'), 'Add a cover photo'));
   draw();
   const box = h('input', { type: 'checkbox', checked: withCooks, onchange: () => { withCooks = box.checked; } });
   const make = () => {
-    title.dispatchEvent(new Event('change'));
-    words.dispatchEvent(new Event('change'));
+    keepWords();
     prepareFile({
       title: 'Your cookbook', busy: 'Setting the pages…', art: flipbook(), buttonLabel: 'Print, save or share',
       make: async (onProgress) => (await import('./pdf.js')).makeCookbook({ withCooks, onProgress }),
@@ -358,6 +366,6 @@ export function pdfScreen() {
     main: [h('h1', null, 'Make a PDF cookbook'), h('p', { class: 'quiet' }, 'A real book to print or keep: a cover, contents, and a page for every recipe with its photos.'), pic, pick,
       h('label', { class: 'label', for: 'pdf-title' }, 'Title'), title, h('label', { class: 'label', for: 'pdf-words' }, 'A few words for the cover', h('small', null, 'if you like')), words,
       state.cooks.length ? h('label', { class: 'check-row' }, box, h('span', null, 'Include everyone’s stars and cooking notes')) : null],
-    dock: bottomBar(backButton('more'), button('Make my cookbook', make, { cls: 'primary grow', ic: 'book' })),
+    dock: bottomBar(backButton('more'), button('Make my cookbook', make, { cls: 'primary grow', ic: 'book' })), leave: keepWords,
   };
 }

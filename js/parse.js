@@ -9,7 +9,7 @@ const H_ING = /^(?:the\s+)?(?:recipe\s+)?(?:ingredients?(?:\s+list)?|what you(?:
 const H_STEP = /^(?:the\s+)?(?:recipe\s+)?(?:directions?|instructions?|method|steps|preparation|procedure|how to (?:make|cook)(?: it| this)?|what to do|(?:cooking|baking) (?:directions|instructions|method)|let['’]s cook)\b\s*[:\-–]?\s*(.*)$/i;
 const H_NOTE = /^(?:(?:recipe|cook['’]?s|chef['’]?s|baker['’]?s)\s+)?(?:notes?|tips?(?: (?:and|&) tricks)?|variations?|storage|to store|make[- ]ahead|substitutions?|p\.?s\.?)\b\s*[:\-–.]?\s*(.*)$/i;
 const H_SKIP = /^(?:nutrition(?:al)?(?: facts| information| info)?|equipment|you may also (?:like|enjoy)|comments?(?: \(\d+\))?|more recipes.*|related(?: recipes| posts)?|did you make this.*|leave a (?:comment|reply).*|share this.*)\s*:?\s*$/i;
-const NOISE = /^(?:print(?: recipe)?|pin(?: it| recipe)?|save(?: recipe)?|share|rate(?: this recipe)?|jump to (?:recipe|video)|advertisement|ad|reviews?|[★☆⭐\s]+|\d(?:\.\d+)? (?:from|stars?).*|\d+ (?:votes?|ratings?|reviews?|comments?|servings?\s*x)|(?:author|course|cuisine|category|keywords?|diet|method|calories|rating|published|updated|last updated)\s*:.*|calories\b.{0,20}|us customary(?:\s*[-–|/]?\s*metric)?|metric|[123]\s?x|(?:[123]x\s*)+|(?:prevent your screen|cook mode).*|video|email|facebook|instagram|pinterest|twitter|https?:\S+|www\.\S+|copyright.*|©.*|scale|units?|deselect all|add to (?:cart|shopping list).*)$/i;
+const NOISE = /^(?:(?:(?:difficulty|skill level)\s*:?\s*)?(?:easy|medium|beginner|intermediate|advanced)|method\s*:\s*(?:[a-z-]+ing|stove[- ]?top|slow cooker|crock ?-?pot|instant pot|air fryer|oven|grill|no[- ]bake)\s*|\d(?:\.\d+)?\s*\/\s*5\s*(?:\(.*\)|stars?.*)?|[★☆⭐]+\s*\(?\d.*|(?:love (?:you|ya)|xo(?:xo)*x?|hugs)\b[^a-z0-9]*|print(?: recipe)?|pin(?: it| recipe)?|save(?: recipe)?|share|rate(?: this recipe)?|jump to (?:recipe|video)|advertisement|ad|reviews?|[★☆⭐\s]+|\d(?:\.\d+)? (?:from|stars?).*|\d+ (?:votes?|ratings?|reviews?|comments?|servings?\s*x)|(?:author|course|cuisine|category|keywords?|diet|calories|rating|published|updated|last updated)\s*:.*|calories\b.{0,20}|us customary(?:\s*[-–|/]?\s*metric)?|metric|[123]\s?x|(?:[123]x\s*)+|(?:prevent your screen|cook mode).*|video|email|facebook|instagram|pinterest|twitter|https?:\S+|www\.\S+|copyright.*|©.*|scale|units?|deselect all|add to (?:cart|shopping list).*)$/i;
 const FROM = /^(?:from|by|recipe (?:from|by)|courtesy of|source|adapted from)\b\s*:?\s*\S/i;
 const BULLET = /^[\s]*(?:[•●▪◦‣∙·○■□☐☑✓✔▢➤►–—*-]+|\[[ x]?\])\s*(?=\S)/;
 const NUMBERED = /^\s*(?:step\s*)?(\d{1,2})\s*(?:[.):]|[-–]\s)\s*(?!\d*\s*(?:\/|cups?\b|tbsp|tsp|oz\b|lbs?\b))(?=\D)/i;
@@ -37,19 +37,23 @@ const META = [
 ];
 const LABEL_ONLY = /^(prep(?:aration)?|cook(?:ing)?|bak(?:e|ing)|total|servings?|serves|yields?)(?:\s*time)?\s*:?\s*$/i;
 
-function takeMeta(line, meta) {
+/** "Bake 30 minutes" under the ingredients is something to do. "Bake time: 30 minutes" is a fact about the recipe. */
+const isFact = (m, line, late) => /\btime\b|^\S+\s*:|^(?:prep|active|hands|total|ready)/i.test(m[0])
+  || (!late && /(?:^|[|•·,;/])\s*$/.test(line.slice(0, m.index)));
+
+function takeMeta(line, meta, late = false) {
   let left = line;
   let hit = false;
   for (const [key, re] of META) {
     const m = left.match(re);
-    if (!m) continue;
+    if (!m || (key !== 'serves' && !isFact(m, left, late))) continue;
     hit = true;
     if (key === 'serves') {
       if (meta.servings == null) {
         const dozen = /do?z/i.test(m[1]);
         meta.servings = parseInt(m[1], 10) * (dozen ? 12 : 1);
         const unit = (m[2] || '').trim().replace(/\s+(?:serves|prep|cook|total).*$/i, '').toLowerCase();
-        if (unit && !/^(?:servings?|people|portions?|persons?)$/.test(unit)) meta.yieldUnit = unit;
+        if (unit && !/(?:^|\s)(?:servings?|people|portions?|persons?|adults)$|^(?:with|as|for|to|or|and|if|when|over|on|in|generously|hungry)\b/.test(unit)) meta.yieldUnit = unit;
       }
     } else if (meta[key] == null) {
       meta[key] = parseDuration(m[1]);
@@ -57,6 +61,8 @@ function takeMeta(line, meta) {
     left = left.replace(m[0], ' ');
   }
   if (!hit) return null;
+  // What a title would be without it: "Chicken Soup (serves 4)".
+  meta.rest = left.replace(/\(\s*\)/g, ' ').replace(/\s+/g, ' ').replace(/^[\s|•·,;:/–-]+|[\s|•·,;:/–-]+$/g, '');
   return left.replace(/[|•·,;:/()–-]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
@@ -111,6 +117,12 @@ function breakUpLongStep(text) {
     else out.push(p);
   }
   return out;
+}
+
+/** "Hey, here's my recipe for lemon bars" is called Lemon bars. */
+function titleFrom(line) {
+  const m = line.match(/^(?:(?:hey|hi|hello|ok|okay|so)\b.{0,24}?)?\b(?:here['’]?s|here (?:is|are)|this is)\s+(?:the\s+|my\s+|our\s+|your\s+|a\s+|that\s+)?(?:recipe\s+(?:for\s+)?)?(?:the\s+|my\s+)?(\S.{2,60})$/i);
+  return m ? m[1][0].toUpperCase() + m[1].slice(1) : line;
 }
 
 export function parseRecipe(input) {
@@ -184,10 +196,11 @@ export function parseRecipe(input) {
     if (section === 'skip') { put('skip', body); continue; }
 
     if (body.length < 140 && !(NUMBERED.test(body) && section === 'step')) {
-      const left = takeMeta(body, meta);
+      const left = takeMeta(body, meta, seenIng || seenStep || section === 'step');
       if (left !== null) {
         if (!left || !/[a-z]{3}/i.test(left)) continue;
-        if (wordCount(left) <= 2 && !startsWithAmount(left)) continue;
+        if (!name && !section && !seenIng && !seenStep && !startsWithAmount(left)) body = meta.rest;
+        else if (wordCount(left) <= 2 && !startsWithAmount(left)) continue;
         // A whole sentence that merely mentions a time is still a step or an ingredient.
         body = body.trim();
       }
@@ -231,7 +244,7 @@ export function parseRecipe(input) {
       continue;
     }
     if (!name && !seenIng && !seenStep && bare.length <= 80 && !(looksLikeStep(bare) && /[.!]$/.test(bare))) {
-      name = bare.replace(/^(?:recipe|title|name)\s*:\s*/i, '').replace(/[.:]$/, '');
+      name = titleFrom(bare.replace(/^(?:recipe|title|name)\s*:\s*/i, '').replace(/[.:]$/, ''));
       continue;
     }
     if (FROM.test(bare) && bare.length < 80) { put('note', bare); continue; }

@@ -34,7 +34,7 @@ async function clearWay(id = null) {
       button('Throw it away and start fresh', () => { a = true; s.close(); }, { cls: 'wide' }),
     ], { closeLabel: 'Cancel', onclose: () => ok(a) });
   });
-  if (drop) await saveDraft(null);
+  if (drop) { await saveDraft(null); forgetPaste(); }
   return !!drop;
 }
 
@@ -68,12 +68,15 @@ async function startFromCard(file) {
 // ---------- paste ----------
 let checking = null;
 let pasted = ''; // kept, so Back from the next screen still has her text
+export const forgetPaste = () => { pasted = ''; checking = null; };
 export function pasteScreen() {
   const box = h('textarea', { class: 'field tall', id: 'paste-box', 'aria-label': 'Recipe text', placeholder: 'Paste the whole recipe here. Don’t worry about how it looks.', value: pasted, oninput: () => { pasted = box.value; } });
   const next = async () => {
+    // Back and forth with the same words keeps the lines she already fixed.
+    if (checking && checking.from === box.value && state.draft && state.draft.recipe.id === checking.draftId) { go('check'); return; }
     const got = parseRecipe(box.value);
     if (!got.rows.length && !got.name) { toast('Paste or type a recipe first'); box.focus(); return; }
-    checking = { ...got, rows: got.rows.map((r) => ({ ...r, id: uid() })), draftId: uid() };
+    checking = { ...got, rows: got.rows.map((r) => ({ ...r, id: uid() })), draftId: uid(), from: box.value };
     go('check');
   };
   return {
@@ -207,7 +210,7 @@ export function editScreen() {
   const notes = autoGrow(h('textarea', { class: 'field', id: 'notes', rows: '2', 'aria-label': 'Notes', placeholder: 'Grandma’s version. Use less salt.', value: r.notes, oninput: () => { r.notes = notes.value; changed(); } }));
 
   const pics = h('div', { class: 'pics' });
-  const drawPics = () => fill(pics, r.photos.map((p, i) => h('div', { class: 'pic' }, picture(p, { small: true, alt: `Photo ${i + 1}` }), iconButton(`Remove photo ${i + 1}`, 'close', () => { r.photos.splice(i, 1); drawPics(); changed(); }))),
+  const drawPics = () => fill(pics, r.photos.map((p, i) => h('div', { class: 'pic' }, picture(p, { small: true, alt: `Photo ${i + 1}` }), iconButton(`Remove photo ${i + 1}`, 'close', () => { r.photos.splice(i, 1); drawPics(); changed(); toast('Photo removed', { action: 'Undo', ms: 7000, onclick: () => { if (!pics.isConnected) return; r.photos.splice(i, 0, p); drawPics(); changed(); } }); }))),
     h('button', { type: 'button', class: 'add-pic', onclick: () => pick.click() }, icon('camera'), r.photos.length ? 'Add another' : 'Add photos'));
   const pick = filePicker({ accept: 'image/*', multiple: true, id: 'pick-photos', onpick: async (files) => {
     for (const [i, f] of files.entries()) {

@@ -127,6 +127,9 @@ export function storyScreen(id) {
   let saved = text;
   const box = autoGrow(h('textarea', { class: 'field story-box', rows: '6', id: 'story', 'aria-label': 'The story', placeholder: 'My mother made this every Sunday…', value: text, oninput: () => { text = box.value; } }));
   const keep = async () => { if (text.trim() !== saved.trim()) { r.story = text.trim(); saved = text; await saveRecipe(r); } };
+  // Phones can close the app without warning once it's out of sight.
+  const hide = () => { if (document.visibilityState === 'hidden') keep().catch(() => {}); };
+  document.addEventListener('visibilitychange', hide);
   const list = h('div', { class: 'stack' });
   const draw = () => fill(list, (r.voices || []).map((v) => h('div', { class: 'voice-row' }, player(v), iconButton('Remove this recording', 'trash', async () => {
     r.voices = r.voices.filter((x) => x.id !== v.id);
@@ -137,6 +140,6 @@ export function storyScreen(id) {
     cls: 'form-screen',
     main: [h('h1', null, 'The story behind it'), h('p', { class: 'quiet' }, r.name), box, list, h('p', { class: 'quiet' }, 'The words are printed in the PDF cookbook. Recordings stay in the app, in backups, and in recipes you share.')],
     dock: bottomBar(backButton(`recipe/${id}`), button('Save', async () => { try { await keep(); back(`recipe/${id}`); toast('Saved'); } catch (e) { sayError(e, 'It wasn’t saved'); } }, { cls: 'primary grow' })),
-    leave: () => { keep().catch(() => {}); },
+    leave: () => { document.removeEventListener('visibilitychange', hide); keep().catch(() => {}); },
   };
 }

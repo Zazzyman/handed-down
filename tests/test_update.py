@@ -34,7 +34,8 @@ WHOLE = """(async () => { const db = await new Promise((ok, no) => { const q = i
   const flat = async (v) => { if (v instanceof ArrayBuffer) return `${v.byteLength}:${await hex(v)}`; if (v instanceof Blob) return flat(await v.arrayBuffer()); if (Array.isArray(v)) return Promise.all(v.map(flat));
     if (v && typeof v === 'object') return Object.fromEntries(await Promise.all(Object.entries(v).map(async ([k, x]) => [k, await flat(x)]))); return v === undefined ? null : v; };
   const out = {}; for (const s of [...db.objectStoreNames]) { const keys = await read(s, 'getAllKeys'), rows = await read(s, 'getAll'); out[s] = {}; for (const [i, k] of keys.entries()) out[s][k] = await flat(rows[i]); } db.close(); return out; })()"""
-NEW = "!!getComputedStyle(document.documentElement).getPropertyValue('--dock') && !document.querySelector('.scene')"
+# The earlier copy gets a mark in its styles, so the two can be told apart whatever changed between them.
+NEW = "(() => { const s = getComputedStyle(document.documentElement); return !!s.getPropertyValue('--dock') && !s.getPropertyValue('--earlier') && !document.querySelector('.scene'); })()"
 
 
 def differences(a, b):
@@ -95,6 +96,8 @@ def looks_whole(p, before, tag):
 def main():
     tar = subprocess.run(["git", "archive", OLD_REF], cwd=HERE.parent, stdout=subprocess.PIPE, check=True).stdout
     tarfile.open(fileobj=io.BytesIO(tar)).extractall(OLD, filter="data")
+    with open(OLD / "css" / "style.css", "a", encoding="utf-8") as f:
+        f.write("\n:root { --earlier: 1; }\n")
     srv, late = Server(OLD), Server(OLD)
     draw = Phone("artist")
     pics = pictures.make(draw, T.TMP)

@@ -4,10 +4,10 @@ import { emblemFor, mark } from './emblems.js';
 import { coverTitle, titleSize } from './look.js';
 import { picture, sharpPicture } from './photos.js';
 import { factsOf, recipeFile } from './share.js';
-import { backupDue, cooksOf, deleteCook, deleteRecipe, lovedBy, recipesSorted, saveBook, saveDraft, search, shortlist, snoozeBackup, state } from './store.js';
+import { backupDue, cooksOf, deleteCook, deleteRecipe, halfCook, keepHalfCook, lovedBy, recipesSorted, saveBook, saveDraft, search, shortlist, snoozeBackup, state } from './store.js';
 import { back, backButton, bottomBar, button, go, menu, prepareFile, sheet, refresh, sayError, ask, stars, toast, viewPicture } from './ui.js';
 import { cookSession, forgetCooking } from './cook.js';
-import { openCopy, openEditor } from './edit.js';
+import { forgetPaste, openCopy, openEditor } from './edit.js';
 import { listSheet, planRecipe, tonight } from './plan.js';
 import { storyPart } from './voice.js';
 import { fill, h, icon, isInstalled, isIOS, isoDate, plural, sayBytes, sayDate, sayMinutes } from './util.js';
@@ -63,8 +63,13 @@ function notices() {
     const n = state.draft.recipe.name;
     out.push(h('div', { class: 'notice' }, h('p', null, h('b', null, 'Unfinished recipe'), n ? `: ${n}` : ''),
       h('div', { class: 'pair' }, button('Keep going', () => go('edit'), { cls: 'primary' }), button('Throw away', async () => {
-        if (await ask('Throw away what you typed?', 'This can’t be undone.', 'Throw it away', { danger: true, no: 'Keep it' })) { await saveDraft(null); refresh(); }
+        if (await ask('Throw away what you typed?', 'This can’t be undone.', 'Throw it away', { danger: true, no: 'Keep it' })) { await saveDraft(null); forgetPaste(); refresh(); }
       }))));
+  }
+  const half = halfCook();
+  if (half && state.recipes.has(half.c.recipeId)) {
+    out.push(h('div', { class: 'notice' }, h('p', null, h('b', null, 'Not saved yet'), `: how ${state.recipes.get(half.c.recipeId).name} turned out`),
+      h('div', { class: 'pair' }, button('Finish it', () => go(`cooked/${half.c.recipeId}${half.cookId ? `/${half.cookId}` : ''}`), { cls: 'primary' }), button('Throw away', () => { keepHalfCook(null); refresh(); toast('Thrown away', { action: 'Undo', ms: 7000, onclick: () => { keepHalfCook(half); refresh(); } }); }))));
   }
   if (backupDue()) {
     const last = state.backup.last;

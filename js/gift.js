@@ -59,13 +59,14 @@ export function giftScreen(code) {
   return { bare: true, cls: 'gift', bar: colorOf(g.c).cloth, main: [stage] };
 }
 
+let wrapping = null; // kept while the app is open, so Try it and Back still have the note
 export function wrapScreen() {
-  const g = { t: '', f: state.profile ? state.profile.name : '', m: '', c: 'tomato' };
+  const g = wrapping = wrapping || { t: '', f: state.profile ? state.profile.name : '', m: '', c: 'tomato' };
   const preview = h('div', { class: 'preview small-parcel' });
   const draw = () => fill(preview, parcel(g));
   draw();
   const input = (id, k, placeholder) => { const el = h('input', { class: 'field', id, value: g[k], maxlength: String(MAX[k]), placeholder, autocapitalize: 'words', autocomplete: 'off', oninput: () => { g[k] = el.value.trim(); draw(); } }); return el; };
-  const note = autoGrow(h('textarea', { class: 'field', id: 'gift-note', rows: '3', maxlength: String(MAX.m), placeholder: 'Merry Christmas! For all the recipes we never want to lose.', oninput: () => { g.m = note.value.trim(); } }));
+  const note = autoGrow(h('textarea', { class: 'field', id: 'gift-note', rows: '3', maxlength: String(MAX.m), placeholder: 'Merry Christmas! For all the recipes we never want to lose.', value: g.m, oninput: () => { g.m = note.value.trim(); } }));
   const colors = h('div', { class: 'wrap-colors' });
   const drawColors = () => fill(colors, COLORS.map((c) => h('button', { type: 'button', class: 'dot', 'aria-label': `${c.name} wrapping`, 'aria-pressed': String(c.id === g.c), vars: { '--c': c.hex }, onclick: () => { g.c = c.id; draw(); drawColors(); } })));
   drawColors();

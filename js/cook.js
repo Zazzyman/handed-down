@@ -6,7 +6,7 @@ import { canMove } from './look.js';
 import { addPhoto, picture } from './photos.js';
 import { finishScene } from './scenes.js';
 import { findTimes, matchSteps, sayDuration } from './steps.js';
-import { saveCook, saveRecipe, state } from './store.js';
+import { halfCook, keepHalfCook, saveCook, saveRecipe, state } from './store.js';
 import * as T from './timers.js';
 import { autoGrow, back, backButton, bottomBar, button, explain, filePicker, go, iconButton, land, sayError, sheet, starPicker, toast, viewPicture } from './ui.js';
 import { fill, fold, h, icon, today, uid } from './util.js';
@@ -167,13 +167,15 @@ function firstTimerNote() {
 
 export function timersSheet() {
   const box = h('div', { class: 'timer-list' });
+  let gone = null; // the one she just removed
   const draw = () => {
     const l = T.list();
     fill(box, l.length ? l.map((t) => h('div', { class: `timer-row ${t.state}` },
       h('div', { class: 'timer-name' }, h('b', null, t.name), h('span', { class: 'timer-left' }, t.state === 'done' ? 'Done' : T.clock(T.left(t)))),
       h('div', { class: 'timer-tools' },
         t.state === 'running' ? button('Pause', () => { T.pause(t.id); draw(); }, { ic: 'pause' }) : t.state === 'paused' ? button('Go on', () => { T.resume(t.id); draw(); }, { ic: 'play' }) : null,
-        button('+1 min', () => { T.addTime(t.id, 60); draw(); }), button('Remove', () => { T.remove(t.id); draw(); })))) : h('p', { class: 'quiet' }, 'No timers running.'));
+        button('+1 min', () => { T.addTime(t.id, 60); draw(); }), button('Remove', () => { gone = t.state === 'done' ? null : { ...t }; T.remove(t.id); draw(); })))) : gone ? null : h('p', { class: 'quiet' }, 'No timers running.'),
+      gone ? h('p', { class: 'timer-gone', role: 'status' }, h('span', null, `${gone.name} timer removed`), h('button', { type: 'button', onclick: () => { const t = gone; gone = null; T.putBack(t); draw(); } }, 'Undo')) : null);
   };
   let shape = '';
   const live = () => {
@@ -266,35 +268,48 @@ export function cookedScreen(id, cookId = null) {
   const r = state.recipes.get(id);
   if (!r) return { main: [h('p', { class: 'empty' }, 'That recipe isn’t in your book any more.')], dock: bottomBar(backButton()) };
   const old = cookId ? state.cooks.find((c) => c.id === cookId) : null;
-  const c = old ? JSON.parse(JSON.stringify(old)) : { id: uid(), recipeId: id, date: today(), note: '', ratings: [], photo: null, created: Date.now() };
-  const people = [...new Set([...(state.profile ? [state.profile.name] : []), ...state.people, ...c.ratings.map((x) => x.name)])];
+  const half = halfCook();
+  const mine = half && half.c.recipeId === id && half.cookId === cookId ? half : null;
+  const c = mine ? mine.c : old ? JSON.parse(JSON.stringify(old)) : { id: uid(), recipeId: id, date: today(), note: '', ratings: [], photo: null, created: Date.now() };
+  const people = [...new Set([...(state.profile ? [state.profile.name] : []), ...state.people, ...(mine ? mine.people : []), ...c.ratings.map((x) => x.name)])];
   const given = new Map(c.ratings.map((x) => [x.name, x.stars]));
 
+  let touched = !!mine;
+  const read = () => {
+    c.note = note.value;
+    c.date = /^\d{4}-\d\d-\d\d$/.test(date.value) ? date.value : today();
+    c.ratings = people.filter((p) => given.get(p)).map((p) => ({ name: p, stars: given.get(p) }));
+  };
+  const keep = () => { touched = true; read(); keepHalfCook({ cookId, c, people }); };
+
   const list = h('div', { class: 'people' });
-  const drawPeople = () => fill(list, people.map((p) => h('div', { class: 'person' }, h('b', null, p), starPicker(p, given.get(p) || 0, (v) => { if (v) given.set(p, v); else given.delete(p); }))));
+  const drawPeople = () => fill(list, people.map((p) => h('div', { class: 'person' }, h('b', null, p), starPicker(p, given.get(p) || 0, (v) => { if (v) given.set(p, v); else given.delete(p); keep(); }))));
   drawPeople();
   const who = h('input', { class: 'field', id: 'who', 'aria-label': 'Name of someone else who tried it', placeholder: 'Someone else who tried it', maxlength: '40', autocapitalize: 'words', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); addWho(); } } });
-  const addWho = () => { const n = who.value.trim(); if (n && !people.some((p) => fold(p) === fold(n))) { people.push(n); drawPeople(); } who.value = ''; };
+  const addWho = () => { const n = who.value.trim(); if (n && !people.some((p) => fold(p) === fold(n))) { people.push(n); drawPeople(); keep(); } who.value = ''; };
 
   const pic = h('div', { class: 'pics' });
-  const pick = filePicker({ accept: 'image/*', id: 'pick-cooked', onpick: async ([f]) => { toast('Saving the photo…', { ms: 20000 }); try { c.photo = await addPhoto(f); drawPic(); toast('Photo added', { ms: 1200 }); } catch (e) { sayError(e, 'That photo wasn’t added'); } } });
-  const drawPic = () => fill(pic, c.photo ? h('div', { class: 'pic' }, picture(c.photo, { small: true, alt: 'How it turned out' }), iconButton('Remove photo', 'close', () => { c.photo = null; drawPic(); })) : h('button', { type: 'button', class: 'add-pic', onclick: () => pick.click() }, icon('camera'), 'Add a photo'));
+  const pick = filePicker({ accept: 'image/*', id: 'pick-cooked', onpick: async ([f]) => { toast('Saving the photo…', { ms: 20000 }); try { c.photo = await addPhoto(f); drawPic(); keep(); toast('Photo added', { ms: 1200 }); } catch (e) { sayError(e, 'That photo wasn’t added'); } } });
+  const drawPic = () => fill(pic, c.photo ? h('div', { class: 'pic' }, picture(c.photo, { small: true, alt: 'How it turned out' }), iconButton('Remove photo', 'close', () => { const was = c.photo; c.photo = null; drawPic(); keep(); toast('Photo removed', { action: 'Undo', ms: 7000, onclick: () => { if (!pic.isConnected) return; c.photo = was; drawPic(); keep(); } }); })) : h('button', { type: 'button', class: 'add-pic', onclick: () => pick.click() }, icon('camera'), 'Add a photo'));
   drawPic();
-  const note = autoGrow(h('textarea', { class: 'field', rows: '2', id: 'cooked-note', 'aria-label': 'Note', placeholder: 'Used half the salt. Everyone had seconds.', value: c.note }));
-  const date = h('input', { class: 'field', type: 'date', id: 'cooked-date', 'aria-label': 'Date', value: c.date, max: today() });
+  const note = autoGrow(h('textarea', { class: 'field', rows: '2', id: 'cooked-note', 'aria-label': 'Note', placeholder: 'Used half the salt. Everyone had seconds.', value: c.note, oninput: () => keep() }));
+  const date = h('input', { class: 'field', type: 'date', id: 'cooked-date', 'aria-label': 'Date', value: c.date, max: today(), onchange: () => keep() });
 
   const save = async () => {
     addWho();
-    c.note = note.value.trim();
-    c.date = /^\d{4}-\d\d-\d\d$/.test(date.value) ? date.value : today();
-    c.ratings = people.filter((p) => given.get(p)).map((p) => ({ name: p, stars: given.get(p) }));
-    try { await saveCook(c); back(`recipe/${id}`); toast('Saved'); } catch (e) { sayError(e, 'It wasn’t saved'); }
+    read();
+    c.note = c.note.trim();
+    try { await saveCook(c); keepHalfCook(null); back(`recipe/${id}`); toast('Saved'); } catch (e) { sayError(e, 'It wasn’t saved'); }
+  };
+  const leave = () => {
+    back(`recipe/${id}`);
+    if (touched) toast('That isn’t saved yet', { action: 'Finish it', ms: 7000, onclick: () => go(`cooked/${id}${cookId ? `/${cookId}` : ''}`) });
   };
   return {
     cls: 'form-screen',
     main: [h('h1', null, 'How did it turn out?'), h('p', { class: 'quiet' }, r.name), pic, pick,
       h('span', { class: 'label' }, 'Stars', h('small', null, 'from everyone who tried it')), list, h('div', { class: 'add-person' }, who, iconButton('Add this person', 'plus', addWho)),
       h('label', { class: 'label', for: 'cooked-note' }, 'Note'), note, h('label', { class: 'label', for: 'cooked-date' }, 'Date'), date],
-    dock: bottomBar(old ? backButton(`recipe/${id}`) : h('button', { type: 'button', class: 'bar-btn', onclick: () => back(`recipe/${id}`) }, icon('close'), h('span', null, 'Skip')), button('Save', save, { cls: 'primary grow' })),
+    dock: bottomBar(old ? backButton('', leave) : h('button', { type: 'button', class: 'bar-btn', onclick: leave }, icon('close'), h('span', null, 'Skip')), button('Save', save, { cls: 'primary grow' })),
   };
 }
