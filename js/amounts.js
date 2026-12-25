@@ -17,6 +17,46 @@ export function plainFractions(s) {
     .replace(/(\d+)\s+(?:and|&)\s+(\d+\/\d+)/g, '$1 $2');
 }
 
+const ONES = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+const TEENS = { thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+const any = (o) => Object.keys(o).join('|');
+const ONE_NINE = 'one|two|three|four|five|six|seven|eight|nine';
+const PART_OF = { half: 2, halves: 2, third: 3, thirds: 3, quarter: 4, quarters: 4, fourth: 4, fourths: 4, eighth: 8, eighths: 8 };
+const SAID_PART = `(an?|one|two|three)[\\s-]+(${any(PART_OF)})`;
+const RE_HUNDRED = new RegExp(`^(an?|${ONE_NINE})\\s+hundred(?=\\s)(?:\\s+and(?=\\s+(?:${ONE_NINE}|ten|eleven|twelve|${any(TENS)}|${any(TEENS)})\\b))?`, 'i');
+const RE_BIG = new RegExp(`^(?:(${any(TENS)})(?:[\\s-]+(${ONE_NINE}))?|(${any(TEENS)}|${any(ONES)}))(?=\\s)`, 'i');
+const RE_AND_PART = new RegExp(`^(\\d+|${any(ONES)})\\s+(?:and|&)\\s+${SAID_PART}(?=\\s)(?!\\s+of\\s+(?:the|this|that)\\b)`, 'i');
+const RE_PART = new RegExp(`^${SAID_PART}(?=\\s)`, 'i');
+const RE_UNIT_AND_HALF = new RegExp(`^(an?|\\d+|${any(ONES)})\\s+([a-z]+)\\s+and\\s+a\\s+half(?=\\s)`, 'i');
+
+/** The way people say it, at the front of a line: "one and a half cups" is "1 1/2 cups", "three quarters of a cup" is "3/4 cup". */
+export function spokenAmount(line) {
+  const lead = (line.match(LEAD_WORDS) || [''])[0];
+  const s = line.slice(lead.length);
+  const n = (w) => (/^an?$/i.test(w) ? 1 : ONES[w.toLowerCase()] || +w);
+  const after = (len) => s.slice(len).replace(/^\s+(?:of\s+)?an?(?=\s)/i, '');
+  let m = s.match(RE_AND_PART);
+  if (m) return `${lead}${n(m[1])} ${n(m[2])}/${PART_OF[m[3].toLowerCase()]}${after(m[0].length)}`;
+  m = s.match(RE_UNIT_AND_HALF);
+  const unit = m && UNIT_WORDS[m[2].toLowerCase()];
+  if (unit) return `${lead}${n(m[1])} 1/2 ${U[unit].long && U[unit].long.includes(m[2].toLowerCase()) ? U[unit].long[1] : m[2]}${s.slice(m[0].length)}`;
+  m = s.match(RE_PART);
+  if (m && n(m[1]) < PART_OF[m[2].toLowerCase()] && PART_OF[m[2].toLowerCase()] > 2 && !(n(m[1]) === 1 && /quarter/i.test(m[2]))) return `${lead}${n(m[1])}/${PART_OF[m[2].toLowerCase()]}${after(m[0].length)}`;
+  const h = s.match(RE_HUNDRED);
+  const left = h ? s.slice(h[0].length).trim() : s;
+  m = left.match(RE_BIG);
+  const small = m && m[3] ? m[3].toLowerCase() : '';
+  if (h || (m && (m[1] || TEENS[small]))) {
+    const total = (h ? n(h[1]) * 100 : 0) + (m ? (m[1] ? TENS[m[1].toLowerCase()] : 0) + (m[2] ? n(m[2]) : 0) + (TEENS[small] || ONES[small] || 0) : 0);
+    return `${lead}${total} ${left.slice(m ? m[0].length : 0).trim()}`;
+  }
+  return line;
+}
+// "15 oz can beans" is one can. Two of them are "2 (15 oz) cans", not a 30 oz can.
+const sized = (s) => s.replace(ONE_PACK, '1 ($1) $2');
+const tidy = (line) => spokenAmount(plainFractions(String(line).trim()));
+
 const NUM = '(?:\\d+\\s+\\d+\\/\\d+|\\d+\\/\\d+|\\d{1,3}(?:,\\d{3})+|\\d*\\.\\d+|\\d+)';
 
 export function toNumber(s) {
@@ -100,7 +140,8 @@ function readUnit(s) {
   return null;
 }
 
-const WORD_NUMS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+const WORD_NUMS = ONES;
+const ONE_PACK = new RegExp(`^(${NUM}\\s*-?\\s*(?:ounces?|oz|pounds?|lbs?|grams?|g|kg|ml|liters?|litres?)\\.?)[\\s-]+((?:${CONTAINERS.map((c) => c[0]).join('|')})\\b)`, 'i');
 const WN = Object.keys(WORD_NUMS).join('|');
 const RE_NUM = new RegExp(`^(${NUM})`);
 const RE_RANGE = new RegExp(`^(${NUM})(\\s*(?:-|–|—|\\bto\\b|\\bor\\b)\\s*)(${NUM})(?![\\d/])`, 'i');
@@ -350,10 +391,10 @@ const OF_PARTS = /^((?:(?:the|fresh|freshly|finely|grated|squeezed)\s+)*(?:juice
  * @returns {{parts:{t:string,amt?:boolean}[], scaled:boolean, heading?:boolean, hint?:string}}
  */
 export function scaleLine(line, factor = 1) {
-  const src = plainFractions(String(line).trim());
+  const src = tidy(line);
   if (isHeading(src)) return { parts: [{ t: src }], scaled: false, heading: true };
   const f = factor > 0 && isFinite(factor) ? factor : 1;
-  return scaleInner(src, f, 0);
+  return scaleInner(f === 1 ? src : sized(src), f, 0);
 }
 export const isHeading = (s) => /:\s*$/.test(s) && !/\d/.test(s) && s.length < 60;
 export const lineText = (r) => r.parts.map((p) => p.t).join('');
@@ -461,6 +502,8 @@ function scaleInner(s, f, depth) {
       const a = u.key ? plainUnitCount(lo, hi, u) : sayAmount(lo, hi, { count: u.count }, u.text);
       const word = u.key ? fitPlural(u.text, u.key, a.top) : matchCase(u.text, u.count[(hi == null ? lo : hi) > 1 + 1e-6 ? 1 : 0]);
       const num = u.key ? a.text : stripUnit(a.text, u);
+      // "2 14 oz cans" is easy to misread, so the size goes in brackets.
+      if (!same && /^\d[^-–()]*[a-z.]\s+$/i.test(pkg)) pkg = `(${pkg.trim()}) `;
       said = { text: `${num} ${pkg}${adj}${word}`, about: a.about };
     } else if (hyphen && u.key) {
       const a = plainUnitCount(lo, hi, u);
@@ -485,6 +528,7 @@ function scaleInner(s, f, depth) {
     const dec = /\./.test(q.text);
     return { parts: [{ t: lead }, { t: dec ? said.text : q.text, amt: true }, { t: body || pkg ? (gap0 || ' ') + pkg + (hyphen ? '-' : '') + body : '' }].filter((p) => p.t), scaled: false };
   }
+  pkg = pkg.replace(/^(\d+)\s+(inch(?:es)?|cm)(?=\s)/i, '$1-$2');
   const out = {
     parts: [{ t: said.about && !lead ? 'about ' : lead }, { t: said.text, amt: true }, { t: body || pkg ? ` ${pkg}${scaleTail(fixed.text, f, { container: false, counted: true })}` : '' }].filter((p) => p.t),
     scaled: true,
@@ -509,7 +553,7 @@ function plainUnitCount(lo, hi, u) {
 
 /** One plain amount at the front of a line, in a form that can be added to another: { kind, n }. */
 function amountOf(line) {
-  const s = plainFractions(String(line).trim());
+  const s = sized(tidy(line));
   const lead = (s.match(LEAD_WORDS) || [''])[0];
   if (FIXED_NUMBERED.test(s) || FIXED_ARTICLE.test(s)) return null;
   const q = readQty(s.slice(lead.length));
@@ -537,14 +581,14 @@ export function addLines(a, b) {
   return lineText(scaleLine(a, (x.n + y.n) / x.n));
 }
 export const amountText = (line) => {
-  const s = plainFractions(String(line).trim());
+  const s = sized(tidy(line));
   const fixed = s.match(FIXED_NUMBERED) || s.match(FIXED_ARTICLE);
   return fixed ? fixed[0].trim().replace(/\s+of$/, '') : scaleLine(s, 1).parts.filter((p) => p.amt).map((p) => p.t).join(' ').trim();
 };
 
 /** The name of the thing, without its amount: "2 cups brown sugar, packed" gives "brown sugar". */
 export function ingredientName(line) {
-  const src = plainFractions(String(line).trim());
+  const src = sized(tidy(line));
   const r = scaleInner(src, 1, 0);
   const i = r.parts.findIndex((p) => p.amt);
   let name = i < 0 ? src : r.parts.slice(i + 1).map((p) => p.t).join('');
@@ -560,7 +604,7 @@ export function ingredientName(line) {
 
 /** Does this line begin with an amount? Used when sorting out a pasted recipe. */
 export function startsWithAmount(line) {
-  const s = plainFractions(String(line).trim()).replace(LEAD_WORDS, '');
+  const s = tidy(line).replace(LEAD_WORDS, '');
   if (FIXED_NUMBERED.test(s) || FIXED_ARTICLE.test(s)) return true;
   const q = readQty(s);
   if (!q) return false;

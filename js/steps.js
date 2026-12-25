@@ -125,11 +125,18 @@ const VERBS = [
   [/\btoast(?:ing)?\b/, 'Toast'], [/\bmicrowav\w+\b/, 'Microwave'], [/\breduc\w+\b/, 'Reduce'], [/\bsteep(?:ing)?\b/, 'Steep'],
   [/\bbrown(?:ing|ed)?\b/, 'Brown'], [/\bcook(?:ing)?\b/, 'Cook'],
 ];
+const SAID = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, eighteen: 18, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, ninety: 90 };
+const WORDS = `(?:twenty|thirty|forty|fifty)[\\s-]+five|${Object.keys(SAID).join('|')}`;
+const num = (w) => (/^an?$/i.test(w) ? 1 : /[\s-]/.test(w) ? w.toLowerCase().split(/[\s-]+/).reduce((a, x) => a + SAID[x], 0) : SAID[w.toLowerCase()] || +w);
 const toSec = (n, u) => n * (/^h/i.test(u) ? 3600 : /^m/i.test(u) ? 60 : 1);
 
 /** Times in a step: [{seconds, max, text, name}] */
 export function findTimes(step, fallbackName = 'Timer') {
   const s = plainFractions(step)
+    .replace(/\bthree[\s-]+quarters? of an hour\b/gi, '45 minutes').replace(/\b(?:a )?quarter (?:of an )?hour\b/gi, '15 minutes')
+    .replace(new RegExp(`\\b(\\d+|an?|${WORDS})\\s+(hour|minute)s?\\s+and\\s+(?:a|one)\\s+(half|quarter)\\b`, 'gi'), (m, n, u, p) => `${num(n)} 1/${/half/i.test(p) ? 2 : 4} ${u}s`)
+    .replace(new RegExp(`\\b(\\d+|${WORDS})\\s+and\\s+(?:a|one)\\s+(half|quarter)\\s+(?=(?:hour|minute)s?\\b)`, 'gi'), (m, n, p) => `${num(n)} 1/${/half/i.test(p) ? 2 : 4} `)
+    .replace(new RegExp(`\\b(${WORDS})(?=[\\s-]+(?:(?:to|or)\\s+(?:\\d+|${WORDS})[\\s-]+)?(?:hours?|minutes?|mins?|seconds?)\\b)`, 'gi'), (w) => num(w))
     .replace(/\bhalf an? hour\b/gi, '30 minutes').replace(/\ban hour and a half\b/gi, '1 1/2 hours').replace(/\b(?:an|one) hour\b/gi, '1 hour')
     .replace(/\b(?:a|one) minute\b/gi, '1 minute')
     .replace(/\b(two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty|forty-five|sixty)(?=[\s-]+(?:to\s+\w+\s+)?(?:hours?|minutes?|seconds?)\b)/gi,

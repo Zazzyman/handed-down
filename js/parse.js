@@ -1,6 +1,6 @@
 // Turn pasted text into a recipe: name, servings, times, ingredients, steps and notes.
 // It guesses, so everything goes through the check screen before it is saved.
-import { plainFractions, startsWithAmount, toNumber } from './amounts.js';
+import { plainFractions, spokenAmount, startsWithAmount, toNumber } from './amounts.js';
 
 const VERB = new Set(('preheat heat mix stir combine add whisk beat cream fold pour place put bake cook roast boil simmer fry saute sauté melt chop dice slice cut peel grate blend knead roll spread sprinkle season serve let allow remove drain cover chill refrigerate freeze grease line in on once when while meanwhile after before using turn reduce bring transfer set top garnish layer brush toss marinate cool take make shape form divide drop scoop flip repeat return stuff brown sear grill broil toast steam soak rinse wash prepare enjoy store use spoon arrange press pat strain sift dissolve warm rub then next finally first start begin gently slowly carefully lightly to dump microwave crack separate stretch punch fill crumble mash process pulse puree purée deglaze baste carve tent rest keep continue butter flour do don\'t if with wrap thread skewer check test invert unmold ladle dust drizzle glaze frost decorate assemble work pop throw get leave cover stick lay').split(' '));
 const NOT_VERB = /^(?:cream (?:cheese|of)|butter,|butter$|flour,|flour$|brown (?:sugar|rice|gravy)|top (?:round|sirloin)|toast(?:,|$)|whipping|dry |salt)/i;
@@ -82,7 +82,7 @@ function looksLikeStep(s) {
 
 /** "2 cups flour, 1 tsp salt, 3 eggs" on one line is three ingredients. */
 export function splitAmountList(line) {
-  const bits = line.split(/\s*[,;•|]\s+(?=\S)/);
+  const bits = line.split(/\s*[,;•|]\s+(?=\S)/).map((b) => spokenAmount(b.replace(/^and\s+(?=\S+\s+(?:and|hundred)\b)/i, '')));
   if (bits.length < 2) return [line];
   const out = [bits[0]];
   for (const b of bits.slice(1)) {
@@ -92,7 +92,7 @@ export function splitAmountList(line) {
   if (out.length < 2 || !startsWithAmount(out[0])) return [line];
   // The last one often hides behind "and": "3 eggs and 1 cup milk".
   const last = out[out.length - 1].match(/^(.*\S)\s+and\s+(\S.*)$/i);
-  if (last && startsWithAmount(last[2])) out.splice(out.length - 1, 1, last[1], last[2]);
+  if (last && startsWithAmount(last[2])) out.splice(out.length - 1, 1, last[1], spokenAmount(last[2]));
   return out;
 }
 
@@ -148,7 +148,7 @@ function talkedThrough(line, more) {
   const steps = [];
   const bits = parts[0].replace(/[.!?;]+$/, '').split(/\s*,\s+/);
   for (let i = 0; i < bits.length; i++) {
-    const b = bits[i].replace(/^(?:and|plus)\s+/i, '').trim();
+    const b = spokenAmount(bits[i].replace(/^(?:and|plus)\s+/i, '').trim());
     const todo = b.replace(/^(?:then|and then|just)\s+/i, '');
     if (items.length && !startsWithAmount(todo) && VERB.has(firstWord(todo)) && !NOT_VERB.test(todo)) { steps.push(bits.slice(i).join(', ').replace(/^(?:and\s+)?then\s+/i, '')); break; }
     if (items.length && !startsWithAmount(b) && /^(?:[a-z]+ly\s+)?[a-z]+ed\b|^(?:to taste|or|optional|cut|at room|about)\b/i.test(b)) { items[items.length - 1] += `, ${b}`; continue; }

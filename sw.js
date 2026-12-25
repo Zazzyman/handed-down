@@ -1,6 +1,6 @@
 // Keeps a copy of the app on the phone so it opens with no internet.
 // VERSION and FILES are filled in by tools/stamp.py. Run it after changing any file.
-const VERSION = 'd2038a382811';
+const VERSION = '50e4abf0766a';
 const FILES = ['index.html', 'manifest.webmanifest', 'css/cloth.png', 'css/scenes.css', 'css/style.css', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'js/aisles.js', 'js/aloud.js', 'js/amounts.js', 'js/app.js', 'js/book.js', 'js/cook.js', 'js/db.js', 'js/edit.js', 'js/emblems.js', 'js/first.js', 'js/gift.js', 'js/help.js', 'js/look.js', 'js/more.js', 'js/parse.js', 'js/pdf.js', 'js/photos.js', 'js/plan.js', 'js/scenes.js', 'js/share.js', 'js/steps.js', 'js/store.js', 'js/timers.js', 'js/ui.js', 'js/util.js', 'js/voice.js', 'js/zip.js'];
 
 const CACHE = `handed-down-${VERSION}`;
