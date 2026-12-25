@@ -602,6 +602,8 @@ export function ingredientName(line) {
     .replace(/\s+/g, ' ').trim();
 }
 
+export const isUnit = (word) => !!readUnit(word);
+
 /** Does this line begin with an amount? Used when sorting out a pasted recipe. */
 export function startsWithAmount(line) {
   const s = tidy(line).replace(LEAD_WORDS, '');

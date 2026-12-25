@@ -231,6 +231,12 @@ is('frosting can be the recipe', parseRecipe('Frosting\n1 cup butter\n4 cups pow
 r = parseRecipe("Hey! for the dip you just need 8 oz cream cheese, 1 cup sour cream, 1 packet ranch and bacon bits.\nMix it all and chill it an hour.\n\nLove,\nAunt June");
 is('a text on two lines', [r.name, r.rows.map((x) => x.type.slice(0, 2) + ' ' + x.text)], ['Dip', ['in 8 oz cream cheese', 'in 1 cup sour cream', 'in 1 packet ranch and bacon bits', 'st Mix it all and chill it an hour.', 'sk Love,', 'sk Aunt June']]);
 is('said amounts stay whole', parseRecipe('Cake\nIngredients\n2 cups flour, one and a half cups sugar and three quarters of a cup of cocoa').rows.map((x) => x.text), ['2 cups flour', '1 1/2 cups sugar', '3/4 cup of cocoa']);
+const short = (x) => parseRecipe(x).rows.map((y) => y.type[0] + ' ' + y.text);
+r = parseRecipe('My chicken soup recipe you take one whole chicken 4 carrots an onion and a tablespoon of salt put it all in a big pot cover it with water and simmer it for 2 hours then take the chicken out and shred it');
+is('said out loud', [r.name, r.rows.map((x) => x.type[0] + ' ' + x.text)], ['Chicken soup', ['i one whole chicken', 'i 4 carrots', 'i an onion', 'i a tablespoon of salt', 's Put it all in a big pot. Cover it with water.', 's Simmer it for 2 hours.', 's Take the chicken out. Shred it.']]);
+is('said cream', short('1 cup heavy cream 8 oz cream cheese 1/2 cup brown sugar 1 graham cracker crust beat the cream cheese and sugar fold in the cream pour it in the crust and chill it 4 hours'), ['i 1 cup heavy cream', 'i 8 oz cream cheese', 'i 1/2 cup brown sugar', 'i 1 graham cracker crust', 's Beat the cream cheese and sugar. Fold in the cream.', 's Pour it in the crust.', 's Chill it 4 hours.']);
+is('a story stays a story', short('This is the coziest soup and it takes 1 pot and 30 minutes and my 3 kids ask for it every single week in the winter when it gets dark early').length, 1);
+is('a long step stays a step', short('Heat the oil in a big pan then add 2 cloves of garlic and 1 onion and cook it for 5 minutes and add 1 can of tomatoes').map((x) => x[0]), ['s']);
 is('empty', parseRecipe('').rows, []);
 is('plain', plainFractions('add ½ cup and 1¼ tsp'), 'add 1/2 cup and 1 1/4 tsp');
 

@@ -977,6 +977,28 @@ def offline(p, srv):
     check(recipe(p, "Made Offline") is not None, "saving works with no internet")
 
 
+def said_aloud(srv):
+    print("Saying a recipe instead of typing it")
+    p = new_phone("said", srv)
+    p.fill("#my-name", "June"); p.tap("text=Open my cookbook"); p.see("Cinnamon Sugar Toast"); p.tap(".tabs button:nth-child(3)"); p.see("say it out loud"); p.tap("text=Type it in"); p.wait("document.querySelector('#ings')")
+    say = lambda box, words: p.js(f"(() => {{ const el = document.querySelector('{box}'); el.focus(); document.execCommand('insertText', false, {json.dumps(words)}); el.blur(); }})()")
+    val = lambda box: p.js(f"document.querySelector('{box}').value")
+    words = "two cups of flour one cup of sugar three eggs and a teaspoon of vanilla"
+    say("#ings", words); p.see("Put each one on its own line")
+    check(val("#ings").split("\n") == ["two cups of flour", "one cup of sugar", "three eggs", "a teaspoon of vanilla"], "a list said out loud gets a line for each thing", val("#ings"))
+    p.shot(SHOTS / "82-said.png")
+    p.tap("text=Undo"); check(val("#ings") == words, "Undo puts the words back")
+    say("#ings", " "); time.sleep(0.4); check(val("#ings").strip() == words, "and it leaves them alone after that", val("#ings"))
+    p.js("(() => { const el = document.querySelector('#ings'); el.focus(); el.select(); })()"); say("#ings", "1 cup butter, 2 tbsp melted")
+    time.sleep(0.4); check(val("#ings") == "1 cup butter, 2 tbsp melted", "an ordinary line stays as typed", val("#ings"))
+    p.js("(() => { const el = document.querySelector('#ings'); el.focus(); el.select(); })()"); say("#ings", "So for the meatloaf you need two pounds of ground beef one egg and half a cup of breadcrumbs mix it together and bake it at 350 for an hour")
+    p.see("Put each one on its own line")
+    check([val("#name"), val("#ings").count("\n"), val("#steps")] == ["Meatloaf", 2, "Mix it together.\nBake it at 350 for an hour."], "the name and the steps go where they belong", str([val("#name"), val("#ings"), val("#steps")]))
+    p.tap(".bar .btn.primary"); p.see("Saved to your book")
+    r = recipe(p, "Meatloaf"); check(r and r["ingredients"] == ["two pounds of ground beef", "one egg", "half a cup of breadcrumbs"] and len(r["steps"]) == 2, "it is saved that way", str(r)[:200])
+    check(not p.errors, "no errors", str(p.errors)); p.quit()
+
+
 def sideways(srv):
     print("A phone turned sideways, and changes to the cover")
     p = new_phone("sideways", srv, width=844, height=390)
@@ -1104,6 +1126,7 @@ def main():
         looks(p)
         nothing_lost(srv, pics)
         first_day(srv)
+        said_aloud(srv)
         sideways(srv)
         q = sharing(p, srv, pics)
         check(not p.errors, "no errors on Ruby's phone", str(p.errors))

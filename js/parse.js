@@ -1,6 +1,6 @@
 // Turn pasted text into a recipe: name, servings, times, ingredients, steps and notes.
 // It guesses, so everything goes through the check screen before it is saved.
-import { plainFractions, spokenAmount, startsWithAmount, toNumber } from './amounts.js';
+import { isUnit, plainFractions, spokenAmount, startsWithAmount, toNumber } from './amounts.js';
 
 const VERB = new Set(('preheat heat mix stir combine add whisk beat cream fold pour place put bake cook roast boil simmer fry saute sauté melt chop dice slice cut peel grate blend knead roll spread sprinkle season serve let allow remove drain cover chill refrigerate freeze grease line in on once when while meanwhile after before using turn reduce bring transfer set top garnish layer brush toss marinate cool take make shape form divide drop scoop flip repeat return stuff brown sear grill broil toast steam soak rinse wash prepare enjoy store use spoon arrange press pat strain sift dissolve warm rub then next finally first start begin gently slowly carefully lightly to dump microwave crack separate stretch punch fill crumble mash process pulse puree purée deglaze baste carve tent rest keep continue butter flour do don\'t if with wrap thread skewer check test invert unmold ladle dust drizzle glaze frost decorate assemble work pop throw get leave cover stick lay').split(' '));
 const NOT_VERB = /^(?:cream (?:cheese|of)|butter,|butter$|flour,|flour$|brown (?:sugar|rice|gravy)|top (?:round|sirloin)|toast(?:,|$)|whipping|dry |salt)/i;
@@ -130,6 +130,65 @@ function titleFrom(line) {
   return m ? m[1][0].toUpperCase() + m[1].slice(1) : line;
 }
 
+const big = (s) => s && s[0].toUpperCase() + s.slice(1);
+/** What the words before the ingredients call it: "So for the meatloaf" and "My meatloaf recipe" are both Meatloaf. */
+function calledIt(lead) {
+  lead = lead.trim().replace(/[\s.,:–-]+$/, '');
+  const m = lead.match(/\b(?:for|make|making|recipe is|here['’]?s)\s+(?:the\s+|my\s+|our\s+|your\s+|a\s+|that\s+|some\s+)?(.{3,50})$/i);
+  const name = m ? m[1] : wordCount(lead) <= 6 && !/^(?:ok|okay|so|hi|hey|well|and|all)\b/i.test(lead) ? lead.replace(/^(?:my|our|the|this is)\s+/i, '') : '';
+  return big(name.replace(/\s+recipe$/i, ''));
+}
+
+const DOING = 'mix|stir|combine|beat|whisk|blend|bake|cook|boil|simmer|fry|pour|put|place|add|fold|spread|roll|knead|mash|melt|chop|heat|preheat|grease|sprinkle|season|cover|chill|refrigerate|cool|cut|slice|shape|form|drop|brown|saut[eé]|drain|layer|top|dump|toss|throw|crumble|shred|let|take|rub|brush|warm|serve|freeze|roast|broil|grill|peel|steam|microwave|turn|spoon|remove';
+const DO_THIS = new RegExp(`^(?:(?:and|then|now|just|next|first|so|you)\\s+)*(?:(?:${DOING})\\s+(?:(?:in|up|out)\\s+)?(?:it|them|that|the|this|these|everything|all|together|your|both|until|up|well|in\\s+(?:the|a))|cream\\s+(?:the|it|together|your)|(?:bake|cook|boil|simmer|fry|chill|cool|refrigerate|preheat|roast|broil|grill)\\s+(?:at|for|on|about|to|\\d+)|(?:put|add|pour|dump|sprinkle|boil|bake|combine|stir|whisk|preheat|toss)\\s+(?!(?:and|or|of|fry|mix|in|on)\\b)[a-z]+)(?=\\s|$)`, 'i');
+const MID_THOUGHT = /(?:\b(?:to|until|before|after|while|when|if|or|not|don['’]t|can|could|should|will|must|you)|\b(?:let|make|have|help)\s+(?:it|them|that))\s+$/i;
+const IN_AMOUNT = /^(?:[\d\/.,-]+|an?|of|half|quarter|third|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|heaping|big|large|small|medium|whole)$/i;
+
+/** A recipe said out loud, with no commas: "two cups of flour one cup of sugar three eggs mix it up and bake it at 350". */
+function saidAloud(line, more) {
+  if ((line.match(/[,;:]/g) || []).length > 1 || DO_THIS.test(line)) return null;
+  const starts = [];
+  let todo = -1;
+  let noun = false;
+  let s = line;
+  for (let i = 0; i < s.length;) {
+    if (/\s/.test(s[i])) { i++; continue; }
+    const word = s.slice(i).match(/^\S+/)[0];
+    if ((noun || !starts.length) && !/^\d+\s+(?:people|servings?|of us)\b/i.test(s.slice(i)) && (startsWithAmount(s.slice(i)) || (starts.length && /^(?:some|salt and pepper)\s/i.test(s.slice(i))))) {
+      s = s.slice(0, i) + spokenAmount(s.slice(i));
+      starts.push(i);
+      noun = false;
+      i += s.slice(i).match(/^\S+/)[0].length;
+      continue;
+    }
+    if (starts.length && noun && DO_THIS.test(s.slice(i))) { todo = i; break; }
+    if (starts.length && !IN_AMOUNT.test(word) && !isUnit(word)) noun = true;
+    i += word.length;
+  }
+  if (starts.length < 3 || (todo < 0 && !more)) return null;
+  const items = starts.map((at, n) => s.slice(at, n + 1 < starts.length ? starts[n + 1] : todo < 0 ? undefined : todo).trim().replace(/[\s.,]+$/, '').replace(/\s+(?:and|plus|then)$/i, ''));
+  if (items.some((t) => t.length > 70)) return null;
+  // The rest is what to do. Start a new step wherever a new job starts.
+  const jobs = [];
+  if (todo >= 0) {
+    const rest = s.slice(todo);
+    let from = 0;
+    for (const m of rest.matchAll(/\S+\s*/g)) if (m.index && DO_THIS.test(rest.slice(m.index)) && !MID_THOUGHT.test(rest.slice(0, m.index)) && !/\b(?:and|then|now|just|next|first|so|you)\s+$/i.test(rest.slice(0, m.index))) { jobs.push(rest.slice(from, m.index)); from = m.index; }
+    jobs.push(rest.slice(from));
+  }
+  const steps = [];
+  for (const j of jobs) {
+    const t = big(j.trim().replace(/^(?:(?:and|then|now|next|so)\s+)+/i, '').replace(/[\s,]+(?:and|then)?\s*$/i, ''));
+    if (!t) continue;
+    const said = /[.!?]$/.test(t) ? t : `${t}.`;
+    const prev = steps[steps.length - 1];
+    if (prev && !parseDuration(prev) && !parseDuration(said) && prev.length + said.length < 60) steps[steps.length - 1] = `${prev} ${said}`; else steps.push(said);
+  }
+  const lead = s.slice(0, starts[0]).replace(/\s*\b(?:(?:and\s+)?(?:you(?:['’]ll| will)?|i|we)\s+(?:just\s+|only\s+)?(?:need|take|want|use|get|start with)|(?:it|this)\s+(?:takes|needs|calls for|has))\s*$/i, '');
+  if (lead.length > 90) return null;
+  return { name: calledIt(lead), items, steps };
+}
+
 /** "ok so for the casserole you need 2 cans beans, 1 can soup and some onions. mix it and bake 25 min" */
 function talkedThrough(line, more) {
   const m = line.match(/^(.{0,90}?)\b(?:you(?:['’]ll| will)?\s+(?:just\s+|only\s+)?(?:need|want|take)|(?:it|this)(?:['’]s| is)? (?:takes|needs|calls for|just)|i use)\b\s*:?\s+(.+)$/i)
@@ -157,11 +216,24 @@ function talkedThrough(line, more) {
   }
   steps.push(...parts.slice(1));
   if (items.length < 3 || items.filter(startsWithAmount).length * 2 <= items.length || !(steps.length || more)) return null;
-  const lead = m[1].trim().replace(/[\s,:–-]+$/, '');
-  const called = lead.match(/\b(?:for|make|making|recipe is|here['’]?s)\s+(?:the\s+|my\s+|our\s+|your\s+|a\s+|that\s+|some\s+)?(.{3,50})$/i);
-  const name = called ? called[1] : wordCount(lead) <= 6 && !/^(?:ok|okay|so|hi|hey|well|and|all)\b/i.test(lead) ? lead : '';
-  const big = (s) => s && s[0].toUpperCase() + s.slice(1);
-  return { name: big(name.replace(/\s+recipe$/i, '')), items, steps: steps.map(big) };
+  return { name: calledIt(m[1]), items, steps: steps.map(big) };
+}
+
+/** An ingredient list said into the phone arrives as one long line. Null when every line is already fine. */
+export function splitSaid(lines, leave = new Set()) {
+  const items = [];
+  const steps = [];
+  let name = '';
+  let hit = false;
+  for (const line of lines) {
+    const flat = plainFractions(line.trim());
+    const list = leave.has(line.trim()) ? [] : splitAmountList(flat.replace(/\.$/, ''));
+    const talk = list.length >= 3 || leave.has(line.trim()) || flat.length < 30 ? null : talkedThrough(flat, true) || saidAloud(flat, true);
+    if (list.length >= 3) { items.push(...list); hit = true; }
+    else if (talk) { items.push(...talk.items); steps.push(...talk.steps); name = name || talk.name; hit = true; }
+    else if (line.trim()) items.push(line.trim());
+  }
+  return hit ? { items, steps, name } : null;
 }
 
 export function parseRecipe(input) {
@@ -218,7 +290,8 @@ export function parseRecipe(input) {
     if (!bulleted && section !== 'step' && !seenStep && (name || seenIng || section) && amountNext(at)
       && (PART.test(body) || (afterBlank && seenIng && LONG_PART.test(body)))) { put('ingredient', `${body}:`); continue; }
     if (!section && !seenIng && !seenStep && body.length > 60) {
-      const talk = talkedThrough(body, lines.slice(at + 1).some((l) => l.trim()));
+      const more = lines.slice(at + 1).some((l) => l.trim());
+      const talk = talkedThrough(body, more) || saidAloud(body, more);
       if (talk) {
         takeMeta(body, meta, true);
         name = name || talk.name;

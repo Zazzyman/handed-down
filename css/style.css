@@ -212,6 +212,7 @@ body.has-timers { --dock: 10.3rem; }
 .field::placeholder { color: var(--faint); opacity: 1; }
 .field.big { font: 600 1.45rem/1.3 var(--serif); letter-spacing: -.01em; min-height: 3.7rem; }
 .field.tall { min-height: 42vh; resize: vertical; }
+@media (max-height: 740px) { .paste .field.tall { min-height: 33vh; } }
 textarea.field { display: block; resize: none; overflow: hidden; }
 textarea.field.tall { overflow: auto; }
 .label { display: block; font-weight: 650; }

@@ -1,5 +1,5 @@
 // Adding recipes: type it in, paste it, or save a picture of a handwritten card.
-import { parseRecipe } from './parse.js';
+import { parseRecipe, splitSaid } from './parse.js';
 import { addPhoto, picture } from './photos.js';
 import { blankRecipe, saveBook, saveDraft, saveRecipe, state } from './store.js';
 import { autoGrow, back, backButton, bottomBar, button, filePicker, go, iconButton, land, sayError, sheet, toast } from './ui.js';
@@ -15,9 +15,9 @@ export function addScreen() {
   return {
     tab: 'add', cls: 'low',
     main: [h('h1', null, 'Add a recipe'), h('div', { class: 'menu' },
-      row('Paste a recipe', 'paste', 'From a text, email or website. The app sorts it out.', async () => { if (await clearWay()) go('paste'); }),
+      row('Paste a recipe', 'paste', 'From a text, email or website, or say it out loud. The app sorts it out.', async () => { if (await clearWay()) go('paste'); }),
       row('Photo of a recipe card', 'camera', 'Keep the handwriting, and type it in beside the picture now or later.', async () => { if (await clearWay()) card.click(); }),
-      row('Type it in', 'pencil', 'Or say it: tap the microphone on your keyboard.', async () => { if (await clearWay()) startNew(blankRecipe()); }),
+      row('Type it in', 'pencil', 'One line at a time.', async () => { if (await clearWay()) startNew(blankRecipe()); }),
       row('Open a recipe file', 'file', 'One that somebody sent you.', () => pickRecipeFile())), card],
   };
 }
@@ -94,6 +94,7 @@ export function pasteScreen() {
       navigator.clipboard && navigator.clipboard.readText ? button('Paste what I copied', async () => {
         try { pasted = box.value = await navigator.clipboard.readText(); if (!box.value.trim()) toast('Nothing copied yet'); } catch { toast('Press and hold in the box, then tap Paste'); box.focus(); }
       }, { cls: 'wide', ic: 'paste' }) : null,
+      h('p', { class: 'quiet' }, 'Know it by heart? Tap the microphone on your keyboard and say it.'),
       h('p', { class: 'quiet' }, 'From a printed page or cookbook: open its photo in your phone’s Photos app, press and hold on the words, copy them, then paste here.')],
     dock: bottomBar(backButton('add'), button('Sort it out', next, { cls: 'primary grow' })),
   };
@@ -261,11 +262,29 @@ export function editScreen() {
     ], { closeLabel: 'Keep typing' });
   };
 
+  const ings = linesBox('ings', 'ingredients', '2 cups flour\n1 tsp salt\na pinch of nutmeg', 'Ingredients, one on each line');
+  const steps = linesBox('steps', 'steps', 'Heat the oven to 350.\nMix everything.\nBake 25 minutes.', 'Steps, one on each line');
+  const asSaid = new Set();
+  const put = (el, v) => { if (el.value !== v) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); } };
+  ings.addEventListener('change', () => {
+    const got = splitSaid(ings.value.split('\n'), asSaid);
+    if (!got) return;
+    const was = [ings.value, steps.value, name.value];
+    put(ings, got.items.join('\n'));
+    if (got.steps.length) put(steps, [...r.steps, ...got.steps].join('\n'));
+    if (got.name && !r.name) put(name, got.name);
+    toast('Put each one on its own line', { action: 'Undo', ms: 7000, onclick: () => {
+      if (!ings.isConnected) return;
+      was[0].split('\n').forEach((x) => asSaid.add(x.trim()));
+      put(ings, was[0]); put(steps, was[1]); put(name, was[2]);
+    } });
+  });
+
   const form = h('div', { class: 'form' },
     name,
     r.cards.length ? null : pics,
-    h('label', { class: 'label', for: 'ings' }, 'Ingredients', h('small', null, 'one on each line')), linesBox('ings', 'ingredients', '2 cups flour\n1 tsp salt\na pinch of nutmeg', 'Ingredients, one on each line'),
-    h('label', { class: 'label', for: 'steps' }, 'Steps', h('small', null, 'one on each line')), linesBox('steps', 'steps', 'Heat the oven to 350.\nMix everything.\nBake 25 minutes.', 'Steps, one on each line'),
+    h('label', { class: 'label', for: 'ings' }, 'Ingredients', h('small', null, 'one on each line')), ings,
+    h('label', { class: 'label', for: 'steps' }, 'Steps', h('small', null, 'one on each line')), steps,
     facts(r, changed), groupPicker(r, changed),
     h('label', { class: 'label', for: 'notes' }, 'Notes'), notes,
     r.cards.length ? [h('span', { class: 'label' }, 'Photos'), pics] : null, status, pick);
