@@ -660,7 +660,7 @@ audio { width: 100%; display: block; }
 [data-hand="left"] .cook-prev::before { left: .3rem; right: .7rem; }
 
 /* A phone turned sideways: the step gets the full height, and Next and Back stand under the thumb. */
-@media (orientation: landscape) and (max-height: 500px) {
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
   .cook { --side: min(12.5rem, 27vw); grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) var(--side); padding: 0 var(--safe-r) 0 var(--safe-l); }
   .cook-top, .cook-timers, .cook-body { grid-column: 1; }
   .cook-top { padding-top: .35rem; padding-bottom: 0; }

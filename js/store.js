@@ -220,7 +220,9 @@ const DAY = 864e5;
 export function backupDue(now = Date.now()) {
   const own = [...state.recipes.values()].filter((r) => !r.sample).length;
   const b = state.backup;
-  if (own < 3 || !b.changes || b.snooze > now) return false;
+  // Three recipes are worth a copy right away. One or two are too, once they've been here a week.
+  const enough = own >= 3 || (own && state.started && now - state.started > 7 * DAY);
+  if (!enough || !b.changes || b.snooze > now) return false;
   return !b.last || now - b.last > 14 * DAY || b.changes >= 15;
 }
 export async function markBackedUp() { state.backup = { last: Date.now(), snooze: 0, changes: 0 }; await saveBook(); }

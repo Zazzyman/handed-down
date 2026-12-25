@@ -410,10 +410,21 @@ def cooking(p):
 
     print("   an alarm while the app is open")
     p.js("import('./js/timers.js').then((t) => { t.list().slice().forEach((x) => t.remove(x.id)); })")
-    p.tap(".chip-timer.add"); p.tap("dialog .btn.primary")
-    p.js("import('./js/timers.js').then((t) => t.addTime(t.list()[0].id, -598))")
-    p.wait("document.querySelector('.alarm[open]')", 6, "the alarm")
-    p.touch(195, 700); time.sleep(0.8)
+    # The alarm ignores taps for its first 0.7 seconds. A slow computer can tap later than that, so time it and try again.
+    p.js("""(() => { window.addEventListener('pointerdown', () => { window.tapAt = performance.now(); }, true);
+      new MutationObserver(() => { const on = !!document.querySelector('.alarm[open]'); if (on && !window.alarmOn) window.alarmAt = performance.now(); window.alarmOn = on; }).observe(document.body, { childList: true, subtree: true, attributes: true }); })()""")
+    for _ in range(6):
+        p.tap(".chip-timer.add"); p.tap("dialog .btn.primary")
+        p.js("import('./js/timers.js').then((t) => t.addTime(t.list()[0].id, -598))")
+        p.wait("document.querySelector('.alarm[open]')", 6, "the alarm")
+        p.touch(195, 700)
+        late = p.js("window.tapAt - window.alarmAt")
+        time.sleep(0.8)
+        if late < 650:
+            break
+        print(f"   (that tap came {late / 1000:.1f} seconds after the alarm, trying again)")
+        p.js("import('./js/timers.js').then((t) => { t.list().slice().forEach((x) => t.remove(x.id)); })")
+        p.wait("!document.querySelector('.alarm[open]')")
     check(p.js("!!document.querySelector('.alarm[open]')"), "a tap meant for Next can't silence an alarm that just appeared")
     check(p.js("import('./js/timers.js').then((t) => t.soundState())") == {"ringing": True, "audio": "running"}, "the alarm sounds by itself while the app is open")
     p.tap("text=5 more min")
@@ -983,6 +994,9 @@ def sideways(srv):
     check(p.js("import('./js/store.js').then((s) => [s.state.profile.name, s.state.profile.title])") == ["June", "Sunday Suppers"], "Undo brings the old cover back")
     p.js("location.hash = '#/more/cover'"); p.wait("document.querySelector('#cover-name')"); p.tap("text=Back"); time.sleep(.6)
     check(not p.js("document.querySelector('#toast.on')?.textContent.includes('Saved')"), "looking without changing anything says nothing")
+    due = p.js("""import('./js/store.js').then(async (s) => { const day = 864e5, at = (n) => s.backupDue(Date.now() + n * day), l = [at(0), at(60)];
+      await s.saveRecipe({ ...s.blankRecipe(), name: 'Only One' }); l.push(at(0), at(8)); await s.snoozeBackup(); l.push(at(6), at(8)); await s.markBackedUp(); l.push(at(60)); return l; })""")
+    check(due == [False, False, False, True, False, True, False], "one recipe is worth a backup reminder after a week", str(due))
     check(not p.errors, "no errors sideways", str(p.errors)); p.quit()
 
 

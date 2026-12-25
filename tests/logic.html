@@ -199,6 +199,18 @@ r = parseRecipe("Hi! Here's my recipe for lemon bars\n1 cup flour\n2 eggs\nBake 
 is('a text message', [r.name, kinds(r, 'step'), kinds(r, 'skip')], ['Lemon bars', ['Bake at 350 for 20 minutes'], ['Love you!']]);
 r = parseRecipe('Chicken Soup (serves 4)\n1 chicken\n2 carrots\nSimmer 1 hour. Serves 4 with bread.');
 is('title with servings', [r.name, r.servings, r.yieldUnit, kinds(r, 'step').length], ['Chicken Soup', 4, '', 1]);
+r = parseRecipe("Hi honey,\n\nHere's the potato salad you asked about! See you Sunday.\n\nPotato Salad\n\n5 lbs red potatoes\n6 eggs, hard boiled\nsalt\n\nBoil potatoes until tender, about 20 min.\nMix it all together.\n\nLove, June\nSent from my iPhone");
+is('an email', [r.name, r.rows.filter((x) => x.type === 'ingredient').length, r.rows.filter((x) => x.type === 'step').length, r.rows.filter((x) => x.type === 'skip').map((x) => x.text)], ['Potato Salad', 3, 2, ['Hi honey,', 'Love, June', 'Sent from my iPhone']]);
+is('not a hello', parseRecipe('Hello Dolly Bars\n1 cup coconut\n2 cups chips\nBake at 350 for 25 minutes.').name, 'Hello Dolly Bars');
+r = parseRecipe('ok so for the green bean casserole you need 2 cans green beans, drained, 1 can cream of mushroom soup, 1/2 cup milk, salt and pepper and a bag of fried onions. mix everything but half the onions, bake at 350 for 25 min. put the rest on top and bake 5 more min');
+is('a text message', [r.name, r.rows.map((x) => x.type[0] + ' ' + x.text)], ['Green bean casserole', ['i 2 cans green beans, drained', 'i 1 can cream of mushroom soup', 'i 1/2 cup milk', 'i salt and pepper', 'i a bag of fried onions', 's Mix everything but half the onions, bake at 350 for 25 min.', 's Put the rest on top and bake 5 more min']]);
+r = parseRecipe('Easy fudge: 3 cups chocolate chips, 1 can sweetened condensed milk, 1 tsp. vanilla, melt the chips and milk together, stir in the vanilla and chill 2 hours');
+is('a list that runs on', [r.name, r.rows.map((x) => x.type[0] + ' ' + x.text)], ['Easy fudge', ['i 3 cups chocolate chips', 'i 1 can sweetened condensed milk', 'i 1 tsp. vanilla', 's Melt the chips and milk together, stir in the vanilla and chill 2 hours']]);
+r = parseRecipe('Apple Pie\nCrust\n2 1/2 cups flour\n1 cup butter\nFilling\n7 apples\nhot sauce\n1 tbsp cinnamon\n\nCream Cheese Frosting\n8 oz cream cheese\n\nBake at 375 for 50 minutes.');
+is('parts without a colon', r.rows.filter((x) => x.type === 'ingredient').map((x) => x.text), ['Crust:', '2 1/2 cups flour', '1 cup butter', 'Filling:', '7 apples', 'hot sauce', '1 tbsp cinnamon', 'Cream Cheese Frosting:', '8 oz cream cheese']);
+is('frosting can be the recipe', parseRecipe('Frosting\n1 cup butter\n4 cups powdered sugar\nBeat until fluffy.').name, 'Frosting');
+r = parseRecipe("Hey! for the dip you just need 8 oz cream cheese, 1 cup sour cream, 1 packet ranch and bacon bits.\nMix it all and chill it an hour.\n\nLove,\nAunt June");
+is('a text on two lines', [r.name, r.rows.map((x) => x.type.slice(0, 2) + ' ' + x.text)], ['Dip', ['in 8 oz cream cheese', 'in 1 cup sour cream', 'in 1 packet ranch and bacon bits', 'st Mix it all and chill it an hour.', 'sk Love,', 'sk Aunt June']]);
 is('empty', parseRecipe('').rows, []);
 is('plain', plainFractions('add ½ cup and 1¼ tsp'), 'add 1/2 cup and 1 1/4 tsp');
 
