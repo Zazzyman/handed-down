@@ -377,9 +377,15 @@ def cooking(p):
     time.sleep(6)
     p.send("Page.setWebLifecycleState", state="active")
     time.sleep(0.5)
-    # Both in one go, so a slow computer can't come between them.
-    shown, real = p.wait("(() => { const t = document.querySelector('.chip-timer b').textContent.split(':'); return [t[0] * 60 + +t[1], (%d - Date.now()) / 1000]; })()" % before[0][1])
-    check(abs(shown - real) <= 1.3, "timers are right after the phone pauses the app", f"shown {shown}, really {real:.1f}")
+    # Coming back means the page is in view. Browsers slow hidden pages down to one update a second.
+    p.send("Emulation.setFocusEmulationEnabled", enabled=True)
+    look = "(() => { const t = document.querySelector('.chip-timer b').textContent.split(':'); return [t[0] * 60 + +t[1], (%d - Date.now()) / 1000]; })()" % before[0][1]
+    for _ in range(20):
+        shown, real = p.js(look)
+        if abs(shown - real) <= 1.1:
+            break
+        time.sleep(0.25)
+    check(abs(shown - real) <= 1.1, "timers are right after the phone pauses the app", f"shown {shown}, really {real:.1f}")
 
     print("   phone closes the app completely for over a minute (real time)")
     p.js("""(() => { const l = JSON.parse(localStorage.getItem('handed-down:timers')); l[0].endAt = Date.now() + 45000; localStorage.setItem('handed-down:timers', JSON.stringify(l)); })()""")
@@ -960,6 +966,26 @@ def offline(p, srv):
     check(recipe(p, "Made Offline") is not None, "saving works with no internet")
 
 
+def sideways(srv):
+    print("A phone turned sideways, and changes to the cover")
+    p = new_phone("sideways", srv, width=844, height=390)
+    p.fill("#my-name", "June"); p.tap("text=Open my cookbook"); p.see("Cinnamon Sugar Toast"); p.js("location.hash = [...document.querySelectorAll('a[href*=\"recipe/\"]')][0].hash.replace('recipe/', 'cook/')")
+    p.wait("document.querySelector('.cook-next')"); p.tap(".cook-next", settle=.6)
+    b = p.js("""(() => { const q = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }; return { step: q('.cook-body'), next: q('.cook-next'), back: q('.cook-prev') }; })()""")
+    check(b["step"][3] - b["step"][1] > 240 and b["step"][2] <= b["next"][0], "the step gets most of the height, beside the buttons", str(b))
+    check(b["next"][3] <= b["back"][1] and b["back"][3] <= 390 and b["back"][3] - b["back"][1] > 100, "Next stands above Back, and both are easy to hit", str(b))
+    p.shot(SHOTS / "81-sideways.png")
+    p.js("location.hash = '#/more/cover'"); p.wait("document.querySelector('#cover-title')"); p.fill("#cover-title", "Sunday Suppers"); p.tap("text=Back"); p.see("Sunday Suppers", "Undo")
+    check(p.js("import('./js/store.js').then((s) => s.state.profile.title)") == "Sunday Suppers", "leaving the cover page keeps the new title")
+    p.reload(); p.js("location.hash = '#/more/cover'"); p.wait("document.querySelector('#cover-title')")
+    check(p.js("document.querySelector('#cover-title').value") == "Sunday Suppers", "the new title is still there after opening the app again")
+    p.fill("#cover-title", "Oops"); p.fill("#cover-name", ""); p.tap("text=Back"); p.see("Undo"); p.tap("text=Undo"); p.see("Sunday Suppers")
+    check(p.js("import('./js/store.js').then((s) => [s.state.profile.name, s.state.profile.title])") == ["June", "Sunday Suppers"], "Undo brings the old cover back")
+    p.js("location.hash = '#/more/cover'"); p.wait("document.querySelector('#cover-name')"); p.tap("text=Back"); time.sleep(.6)
+    check(not p.js("document.querySelector('#toast.on')?.textContent.includes('Saved')"), "looking without changing anything says nothing")
+    check(not p.errors, "no errors sideways", str(p.errors)); p.quit()
+
+
 def first_day(srv):
     print("The first day: a nudge to start, and a web link instead of a recipe")
     p = new_phone("first-day", srv, width=320, height=568)
@@ -1064,6 +1090,7 @@ def main():
         looks(p)
         nothing_lost(srv, pics)
         first_day(srv)
+        sideways(srv)
         q = sharing(p, srv, pics)
         check(not p.errors, "no errors on Ruby's phone", str(p.errors))
         check(not [u for u in p.requests + q.requests if not u.startswith((srv.url, "blob:", "data:", "about:"))], "nothing is ever sent to another website", str([u for u in p.requests if not u.startswith(srv.url)][:5]))

@@ -178,6 +178,14 @@ export function coverScreen() {
   const draft = { ...p };
   const preview = h('div', { class: 'preview' });
   const draw = () => fill(preview, coverPreview(draft.name, draft.color, draft.title));
+  // Leaving the page keeps the changes too. An empty name goes back to the old one.
+  const keep = async () => {
+    const was = state.profile, next = { ...was, name: draft.name.trim() || was.name, color: draft.color, title: (draft.title || '').trim() };
+    if (next.name === was.name && next.color === was.color && next.title === (was.title || '')) return false;
+    state.profile = next; applyLook();
+    try { await saveBook(); } catch (e) { state.profile = was; applyLook(); throw e; }
+    return true;
+  };
   const name = h('input', { class: 'field', id: 'cover-name', value: p.name, maxlength: '40', oninput: () => { draft.name = name.value; draw(); } });
   const title = h('input', { class: 'field', id: 'cover-title', value: p.title || '', maxlength: '80', placeholder: `${p.name}’s Cookbook`, oninput: () => { draft.title = title.value; draw(); } });
   draw();
@@ -186,9 +194,12 @@ export function coverScreen() {
       h('label', { class: 'label', for: 'cover-title' }, 'Book title', h('small', null, 'leave empty to use your name')), title, h('span', { class: 'label' }, 'Cover color'), colorPicker(p.color, (c) => { draft.color = c; draw(); })],
     dock: bottomBar(backButton('more'), button('Save', async () => {
       if (!draft.name.trim()) { toast('Type a name first'); return; }
-      state.profile = { ...p, ...draft, name: draft.name.trim(), title: (draft.title || '').trim() };
-      try { await saveBook(); applyLook(); back('more'); toast('Saved'); } catch (e) { sayError(e); }
+      try { await keep(); back('more'); toast('Saved'); } catch (e) { sayError(e); }
     }, { cls: 'primary grow' })),
+    leave: () => {
+      const was = state.profile;
+      keep().then((changed) => changed && toast('Saved', { action: 'Undo', ms: 7000, onclick: async () => { state.profile = was; applyLook(); refresh(); try { await saveBook(); } catch (e) { sayError(e); } } })).catch(sayError);
+    },
   };
 }
 

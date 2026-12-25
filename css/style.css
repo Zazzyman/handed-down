@@ -659,5 +659,28 @@ audio { width: 100%; display: block; }
 [data-hand="left"] .cook-prev { padding-left: .5rem; padding-right: .9rem; }
 [data-hand="left"] .cook-prev::before { left: .3rem; right: .7rem; }
 
+/* A phone turned sideways: the step gets the full height, and Next and Back stand under the thumb. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .cook { --side: min(12.5rem, 27vw); grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) var(--side); padding: 0 var(--safe-r) 0 var(--safe-l); }
+  .cook-top, .cook-timers, .cook-body { grid-column: 1; }
+  .cook-top { padding-top: .35rem; padding-bottom: 0; }
+  .cook-body { padding: .5rem 1.35rem calc(1.2rem + var(--safe-b)); gap: .9rem; }
+  .cook .cook-nav { grid-area: 1 / 2 / -1 / 3; height: auto; grid-template: 1.9fr 1fr / minmax(0, 1fr); padding: .4rem 0 calc(.4rem + var(--safe-b) * .5); }
+  .cook-nav::before { display: none; }
+  .cook .cook-nav button { padding: 0 .5rem; }
+  .cook .cook-nav button::before { inset: .3rem .7rem .3rem .3rem; }
+  .cook .cook-next { order: -1; font-size: min(1.8rem, 4vw) !important; gap: .25rem; }
+  body.cooking #toast { bottom: calc(.8rem + var(--safe-b)); left: calc(50% - min(12.5rem, 27vw) / 2); max-width: min(66vw, 30rem); }
+  [data-hand="left"] .cook { grid-template-columns: var(--side) minmax(0, 1fr); }
+  [data-hand="left"] :is(.cook-top, .cook-timers, .cook-body) { grid-column: 2; }
+  [data-hand="left"] .cook .cook-nav { grid-column: 1 / 2; }
+  [data-hand="left"] .cook .cook-nav button::before { inset: .3rem .3rem .3rem .7rem; }
+  [data-hand="left"] body.cooking #toast { left: calc(50% + min(12.5rem, 27vw) / 2); }
+  .alarm[open] { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 38%; padding: 0 var(--safe-r) 0 var(--safe-l); }
+  .alarm-list { padding-bottom: calc(1.6rem + var(--safe-b)); }
+  .alarm .alarm-stop { height: 100%; padding: 0 1.2rem; font-size: min(2.6rem, 5.4vw); }
+  .alarm .alarm-stop::before { inset: .9rem .9rem calc(.9rem + var(--safe-b) * .5) .2rem; }
+}
+
 /* Some serif fonts draw 3 and 7 hanging below the line. Recipes read better with them standing on it. */
 h1, h2, .stats dd, .cook-where, .cook-part, .row-text b, .tonight > b, .tonight span, .planned-name, .cooks b, .diary b, .note, .story, .sub { font-variant-numeric: lining-nums; }
