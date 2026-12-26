@@ -180,7 +180,7 @@ function cleanCook(c) {
   return { id: c.id, recipeId: c.recipeId, date: c.date, note: str(c.note, 8000), ratings, photo: cleanPhoto(c.photo), created: num(c.created, 9e15) || Date.now() };
 }
 
-const NOT_OURS = `That isn't a ${APP} file. Look for a recipe page (.html), or a book or backup (.zip), made with this app.`;
+const NOT_OURS = `That file isn’t from ${APP}. Look for a recipe page (.html), or a book or backup (.zip), made with this app.`;
 const DAMAGED = 'This file looks damaged or incomplete. Ask for it to be sent again.';
 
 export async function readFile(file) {

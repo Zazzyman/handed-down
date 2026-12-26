@@ -13,7 +13,7 @@
 .board .mark { height: min(30vh, 13.5rem); width: auto; overflow: visible; filter: drop-shadow(0 1px 0 rgb(0 0 0 / .45)); }
 .board .mark path { stroke: var(--foil-2); stroke-width: 1.3; stroke-dasharray: 100; stroke-dashoffset: 0; }
 .cover-name { text-align: center; font: 600 calc(min(2.7rem, 12.9vw) * var(--title-size, 1))/1.12 var(--serif); letter-spacing: -.01em; color: var(--foil-2); max-width: 11ch; overflow-wrap: anywhere; filter: drop-shadow(0 1px 0 rgb(0 0 0 / .45)); }
-.cover-name::before { content: var(--book-title, "Handed Down"); display: block; }
+.cover-name::before { content: var(--book-title, "Kim\2019s Recipes"); display: block; }
 @supports ((-webkit-background-clip: text) or (background-clip: text)) {
   .cover-name::before { background: linear-gradient(112deg, var(--foil-2), var(--foil-1) 28%, var(--foil-2) 50%, var(--foil-3) 78%, var(--foil-2)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; padding-block: .08em .18em; }
 }

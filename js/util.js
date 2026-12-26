@@ -1,5 +1,5 @@
 // Small helpers. All text goes in as text nodes, so a shared recipe can never run code.
-export const APP = 'Handed Down';
+export const APP = 'Kim’s Recipes'; // only the name people see: saved recipes stay under 'handed-down'
 
 export function uid() {
   if (crypto.randomUUID) return crypto.randomUUID();

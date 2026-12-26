@@ -1,4 +1,4 @@
-/* Handed Down. Book cloth and foil on the outside, clean white pages on the inside, everything within reach of a thumb.
+/* Kim’s Recipes. Book cloth and foil on the outside, clean white pages on the inside, everything within reach of a thumb.
    Colors that depend on the chosen cover are set by js/look.js. The ones here are the red cover by day. */
 :root {
   --cover: #a8281f; --cover-rgb: 168 40 31; --cover-dark: #7f1c15; --press: #8a2119; --tint: #f8eeed; --wash: #f3e1df;

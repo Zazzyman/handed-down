@@ -1,4 +1,4 @@
-# Handed Down
+# Kim’s Recipes
 
 A recipe book for your phone. Everything you type stays on your own phone. There is no account, no ads and nothing to pay for.
 
